@@ -157,7 +157,8 @@ audio{width:100%;margin-top:6px}
 .allinfo{font-size:13px;color:var(--sub);padding:8px 22px 0}
 .pm{width:46px;height:46px;border-radius:50%;border:3px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.35);background:#9a9d97 center/cover;position:relative}
 .leaflet-container .leaflet-tile-container img.leaflet-tile{width:256.5px!important;height:256.5px!important}
-.pm.picked{box-shadow:0 0 0 4px rgba(242,182,50,.75),0 2px 8px rgba(0,0,0,.35)}
+.pm.titled{box-shadow:0 0 0 4px rgba(242,182,50,.75),0 2px 8px rgba(0,0,0,.35)}
+.pm i svg{width:12px;height:12px;display:block;margin:5px auto 0}
 .pm.dim{opacity:.35}
 .pm b{position:absolute;top:-8px;right:-8px;min-width:22px;height:22px;padding:0 5px;border-radius:11px;background:var(--ink);color:#fff;
   font:700 12px/22px "Zen Kaku Gothic New",sans-serif;text-align:center;box-shadow:0 1px 4px rgba(0,0,0,.3)}
@@ -178,7 +179,7 @@ audio{width:100%;margin-top:6px}
 .dphoto{width:100%;aspect-ratio:3/2;object-fit:cover;border-radius:16px;display:block;background:var(--line)}
 .dmeta{font-size:14px;color:var(--sub);display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:10px}
 .dmeta b{color:var(--ink);font-size:17px}
-.dtext{font-size:18px;white-space:pre-wrap;margin-top:6px}
+.dtext{font-size:16px;white-space:pre-wrap;margin-top:6px}
 .layers{margin-top:22px;border-left:3px solid var(--line);padding-left:14px}
 .layers h3{font-size:15px;color:var(--sub);margin:0 0 8px;font-weight:700}
 .layer{padding:12px 0;border-bottom:1px solid var(--line)}
@@ -202,7 +203,7 @@ audio{width:100%;margin-top:6px}
   .detail[hidden]{display:block!important}
   .dhead{display:none}
   #mapbox{height:calc(100dvh - 200px)}
-  .dtext{font-size:22px}
+  .dtext{font-size:17px}
   .layer .t{font-size:19px}
 }
 .pop{width:220px;font-family:"Zen Kaku Gothic New",sans-serif}
@@ -366,14 +367,16 @@ audio{width:100%;margin-top:6px}
       <div id="dbody"><p class="dempty">地図のピンを押すと、ここに表示されます</p></div>
       <button class="btn sunbtn wide" id="drevisit" hidden>ここで記録を重ねる</button>
       <div class="dstaff" id="dstaff" hidden>
-        <h3>ひとことを重ねる</h3>
-        <div class="row"><input type="text" id="dspeaker" list="catlist" placeholder="誰の言葉？（猫の名前）" maxlength="30"></div>
-        <datalist id="catlist"></datalist>
-        <textarea id="dtalk" placeholder="話していたこと"></textarea>
-        <div class="row" style="margin:10px 0 18px"><button class="btn primary wide" id="dtalkadd">重ねる</button></div>
-        <div class="row"><button class="btn ghost wide" id="dpick">★ おすすめにする</button></div>
         <h3>タイトル</h3>
-        <div class="row" style="margin-bottom:0"><input type="text" id="dtitle" placeholder="例：お魚屋さん裏のねずみ道" maxlength="60" style="flex:1"><button class="btn ghost" id="dtitlesave" style="flex:none">保存</button></div>
+        <div class="row"><input type="text" id="dtitle" placeholder="例：お魚屋さん裏のねずみ道" maxlength="60" style="flex:1"><button class="btn ghost" id="dtitlesave" style="flex:none">保存</button></div>
+        <h3>最初のコメント</h3>
+        <textarea id="dmaintext" placeholder="（言葉なし）"></textarea>
+        <div class="row" style="margin:10px 0 18px;justify-content:flex-end"><button class="btn ghost" id="dmainsave" style="flex:none">保存</button></div>
+        <h3>コメント</h3>
+        <div class="row"><input type="text" id="dspeaker" list="catlist" placeholder="名前" maxlength="30"></div>
+        <datalist id="catlist"></datalist>
+        <textarea id="dtalk" placeholder="コメント"></textarea>
+        <div class="row" style="margin:10px 0 0"><button class="btn primary wide" id="dtalkadd">重ねる</button></div>
       </div>
       <div id="dlayers"></div>
     </aside>
@@ -393,7 +396,7 @@ const CONFIG = {
   bucket: "neko"
 };
 const SHARE = !!(CONFIG.url && CONFIG.key);
-const VERSION = "0.22";
+const VERSION = "0.23";
 const HOME = [37.49227971796616, 140.98456393696253];   // 地図の初期位置
 
 const QUESTIONS = [
@@ -1195,12 +1198,21 @@ async function openAll() {
   allTimer = setInterval(() => { if (current === "all") loadAll(); else clearInterval(allTimer); }, 20000);
 }
 let prefetched = new Set();
+async function pullTextEdits(list) {
+  let mine = []; try { mine = (await tx("readonly", st => st.getAll())) || []; } catch (e) { return; }
+  for (const m of mine) {
+    if (!m.synced || (draft && draft.id === m.id)) continue;
+    const r = list.find(x => x.id === m.id);
+    if (r && (r.text || "") !== (m.text || "")) { m.text = r.text || ""; try { await putSpot(plain(m)); } catch (e) {} }
+  }
+}
 async function loadAll() {
   if (!SHARE) { rows = []; lastSig = ""; drawAll(); return; }
   let offline = false;
   try {
     rows = applyReset(await api("GET", "/rest/v1/spots?select=*&order=ts.asc") || []);
     ls.set("rows", JSON.stringify(rows));
+    if (!STAFF) pullTextEdits(rows);
     // 圏外でも見られるよう、スポットの写真を先に読み込んでおく
     for (const r of rows) if (r.photo_path && !prefetched.has(r.photo_path)) { prefetched.add(r.photo_path); fetch(pubURL(r.photo_path), { mode: "cors" }).catch(() => prefetched.delete(r.photo_path)); }
   } catch (e) { offline = true; }
@@ -1208,13 +1220,13 @@ async function loadAll() {
   $("allinfo").textContent = (offline ? "電波がないため、前に読み込んだ記録を表示しています。" : "")
     + `${sp.length}個のスポット・${new Set(rows.filter(r => r.kind !== "talk").map(r => r.cat)).size}匹の猫`;
   // 再生中の音声や開いている詳細を閉じないよう、変化があったときだけ描き直す
-  const sig = JSON.stringify(rows.map(r => [r.id, r.text, r.photo_path, r.audio_path, r.lat, r.lng, r.cat, r.picked, r.title, r.parent_id, r.color, r.pattern]));
+  const sig = JSON.stringify(rows.map(r => [r.id, r.text, r.photo_path, r.audio_path, r.lat, r.lng, r.cat, r.title, r.parent_id, r.color, r.pattern]));
   if (sig === lastSig) return;
   lastSig = sig;
   drawAll();
   if (current === "walk") renderWalk();
 }
-// 猫の名前から、その猫の色と柄を探す（ひとことの話し手にも使う）
+// 猫の名前から、その猫の色と柄を探す（コメントの名前にも使う）
 function styleOf(name) { const r = rows.slice().reverse().find(x => x.cat === name && x.color); return r ? [r.color, r.pattern] : [null, null]; }
 const swOf = name => { const [c, p] = styleOf(name); return c ? swatch(c, p, 14) : ""; };
 function drawChips() {
@@ -1226,6 +1238,7 @@ function drawChips() {
   $("catlist").innerHTML = [...new Set(rows.map(r => r.cat).filter(Boolean))].map(c => `<option value="${esc(c)}">`).join("");
 }
 function stones(id) { return 1 + layersOf(id).length; }
+const FLAG = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 1v10" stroke="currentColor" stroke-width="1.6"/><path d="M3 1.5h6.5l-1.6 2.2 1.6 2.2H3z" fill="currentColor"/></svg>';
 function drawAll() {
   drawChips();
   const sp = spotsOf(), shown = sp.filter(r => !selCat || r.cat === selCat);
@@ -1235,8 +1248,8 @@ function drawAll() {
     shown.filter(r => r.lat != null && r.lng != null).forEach(r => {
       const n = stones(r.id);
       const icon = L.divIcon({ className: "", iconSize: [46, 46], iconAnchor: [23, 23],
-        html: `<div class="pm${r.picked ? " picked" : ""}" style="background-image:url('${pubURL(r.photo_path)}');${r.color ? `border-color:${coatOf(r.color).c}` : ""}">${r.picked ? "<i>★</i>" : ""}${n > 1 ? `<b>${n}</b>` : ""}</div>` });
-      L.marker([r.lat, r.lng], { icon, zIndexOffset: r.picked ? 1000 : 0 }).on("click", () => openDetail(r.id)).addTo(layer);
+        html: `<div class="pm${r.title ? " titled" : ""}" style="background-image:url('${pubURL(r.photo_path)}');${r.color ? `border-color:${coatOf(r.color).c}` : ""}">${r.title ? `<i>${FLAG}</i>` : ""}${n > 1 ? `<b>${n}</b>` : ""}</div>` });
+      L.marker([r.lat, r.lng], { icon, zIndexOffset: r.title ? 1000 : 0 }).on("click", () => openDetail(r.id)).addTo(layer);
       pts.push([r.lat, r.lng]);
     });
     updateMe();
@@ -1245,10 +1258,10 @@ function drawAll() {
   }
   const box = $("allcards");
   if (!shown.length) box.innerHTML = '<p class="empty">まだスポットはありません</p>';
-  else box.innerHTML = shown.slice().sort((a, b) => (b.picked ? 1 : 0) - (a.picked ? 1 : 0) || b.ts - a.ts).map(r => {
+  else box.innerHTML = shown.slice().sort((a, b) => (b.title ? 1 : 0) - (a.title ? 1 : 0) || b.ts - a.ts).map(r => {
     const n = stones(r.id);
     return `<article class="card" data-open="${esc(r.id)}">${r.photo_path ? `<img src="${pubURL(r.photo_path)}" alt="" loading="lazy">` : ""}<div class="body">
-      <div class="meta"><span style="font-size:16px;color:var(--ink)">${swOf(r.cat)}${esc(r.cat || "")}</span><span>${hhmm(r.ts)}</span>${r.picked ? '<span class="tag pick">★ おすすめ</span>' : ""}${n > 1 ? `<span class="tag">${n}つの石</span>` : ""}</div>
+      <div class="meta"><span style="font-size:16px;color:var(--ink)">${swOf(r.cat)}${esc(r.cat || "")}</span><span>${hhmm(r.ts)}</span>${n > 1 ? `<span class="tag">${n}つの石</span>` : ""}</div>
       ${r.title ? `<p class="ttl">${esc(r.title)}</p>` : ""}
       <p class="t">${r.text ? esc(r.text) : '<span class="sub">（言葉なし）</span>'}</p>
     </div></article>`;
@@ -1264,7 +1277,7 @@ function updateMe() {
 
 /* ---------- スポットの詳細（重なった記録） ---------- */
 function audiosHTML(r) { return ""; }   // 音声は保存するが、画面では再生しない
-const KIND = { talk: "ひとこと", revisit: "重ね", walk: "記録" };
+const KIND = { talk: "コメント", revisit: "重ね", walk: "記録" };
 function layerHTML(r) {
   return `<div class="layer">
     <div class="lmeta"><b>${swOf(r.cat)}${esc(r.cat || "")}</b><span>${KIND[r.kind] || "記録"}</span><span>${hhmm(r.ts)}</span>
@@ -1290,19 +1303,19 @@ function renderDetail(force) {
   $("dbody").innerHTML = `
     ${sp.title ? `<p class="dtitle">${esc(sp.title)}</p>` : ""}
     ${sp.photo_path ? `<img class="dphoto" src="${pubURL(sp.photo_path)}" alt="">` : ""}
-    <div class="dmeta"><b>${swOf(sp.cat)}${esc(sp.cat || "")}</b><span>${hhmm(sp.ts)}</span>${sp.picked ? '<span class="tag pick">★ おすすめ</span>' : ""}</div>
-    ${sp.text ? `<p class="dtext">${esc(sp.text)}</p>` : ""}
+    <div class="dmeta"><b>${swOf(sp.cat)}${esc(sp.cat || "")}</b><span>${hhmm(sp.ts)}</span></div>
+    ${sp.text && !STAFF ? `<p class="dtext">${esc(sp.text)}</p>` : ""}
     ${audiosHTML(sp)}`;
   $("dlayers").innerHTML = ls_.length ? `<div class="layers"><h3>重なった記録（${ls_.length}）</h3>${ls_.map(layerHTML).join("")}</div>` : "";
   $("dlayers").querySelectorAll("[data-deltalk]").forEach(b => b.onclick = async () => {
-    if (!(await ask("このひとことを消しますか？"))) return;
+    if (!(await ask("このコメントを消しますか？"))) return;
     try { await api("DELETE", "/rest/v1/spots?id=eq." + encodeURIComponent(b.dataset.deltalk)); } catch (e) { toast("消せませんでした"); }
     lastSig = ""; await loadAll();
   });
   $("dstaff").hidden = !STAFF;
   if (STAFF) {
-    $("dpick").textContent = sp.picked ? "★ おすすめから外す" : "★ おすすめにする";
     if (document.activeElement !== $("dtitle")) $("dtitle").value = sp.title || "";
+    if (document.activeElement !== $("dmaintext")) $("dmaintext").value = sp.text || "";
   }
   $("drevisit").hidden = STAFF || !SHARE;   // 参加者はいつでも重ねられる
 }
@@ -1311,9 +1324,10 @@ async function patchSpot(id, data) {
   try { await api("PATCH", "/rest/v1/spots?id=eq." + encodeURIComponent(id), data, { Prefer: "return=minimal" }); return true; }
   catch (e) { toast("保存できませんでした（追加のSQLを実行したか確認してください）"); return false; }
 }
-$("dpick").onclick = async () => {
+// 最初のコメント（参加者が書いた言葉）をスタッフが直す
+$("dmainsave").onclick = async () => {
   const sp = rows.find(r => r.id === openId); if (!sp) return;
-  if (await patchSpot(sp.id, { picked: !sp.picked })) { lastSig = ""; await loadAll(); renderDetail(true); }
+  if (await patchSpot(sp.id, { text: $("dmaintext").value.trim() || null })) { toast("コメントを保存しました"); lastSig = ""; await loadAll(); renderDetail(true); }
 };
 $("dtitlesave").onclick = async () => {
   const sp = rows.find(r => r.id === openId); if (!sp) return;
@@ -1328,7 +1342,7 @@ $("dtalkadd").onclick = async () => {
   try {
     await api("POST", "/rest/v1/spots", [{ id: "talk-" + Date.now() + "-" + Math.random().toString(36).slice(2, 6), device: "staff",
       cat: who || "だれか", ts: Date.now(), text, parent_id: sp.id, kind: "talk" }], { Prefer: "return=minimal" });
-    $("dtalk").value = ""; toast("ひとことを重ねました");
+    $("dtalk").value = ""; toast("コメントを重ねました");
     lastSig = ""; await loadAll(); renderDetail(true);
   } catch (e) { toast("重ねられませんでした（追加のSQLを実行したか確認してください）"); }
   finally { talking = false; $("dtalkadd").disabled = false; }
