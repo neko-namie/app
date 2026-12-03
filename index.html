@@ -7,13 +7,13 @@
 <title>猫になって歩く</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Klee+One:wght@400;600&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <style>
 /* VOICE: しずかで、やさしい。急かさない。
    IDEA: ポケットに入れた野帳。記録するたびに小石をひとつ積む（「かわりゆく景色で石をつむ」）
    PICTURE: 歩く画面の中央に、記録の数だけ積み上がる小石の山
-   COLOUR/TYPE: 灰色がかった紙の地、墨色の文字、日なたの黄を一点。見出しと問いは手書き風のKlee One、本文はZen Kaku Gothic New
+   COLOUR/TYPE: 灰色がかった紙の地、墨色の文字、日なたの黄を一点。書体はZen Kaku Gothic Newで統一
    LAYOUT: 片手で持って使う縦一列。押す場所は大きく、文字は大きめに */
 :root{
   --bg:#f1efe9; --paper:#fbfaf6; --ink:#232826; --sub:#6b706c; --line:#d9d6cd;
@@ -25,7 +25,7 @@ html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);
   font:17px/1.65 "Zen Kaku Gothic New","Hiragino Sans","Noto Sans JP",system-ui,sans-serif;
   overflow-x:clip;-webkit-tap-highlight-color:transparent}
-.hand{font-family:"Klee One","Hiragino Mincho ProN","Yu Mincho",serif}
+.hand{font-family:inherit}
 .screen{display:none;min-height:100dvh;flex-direction:column;
   padding:calc(env(safe-area-inset-top) + 20px) 22px calc(env(safe-area-inset-bottom) + 24px)}
 .screen.on{display:flex}
@@ -55,12 +55,10 @@ label{display:block;font-size:15px;color:var(--sub);margin:0 0 6px}
 /* walk */
 .top{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
 .catname{font-size:22px;font-weight:600}
-.clock{font-size:15px;color:var(--sub);white-space:nowrap}
 .cairn{flex:1;display:flex;align-items:flex-end;justify-content:center;min-height:240px;padding:10px 0}
 .cairn svg{width:min(78vw,300px);height:auto;overflow:visible}
 .count{text-align:center;color:var(--sub);font-size:15px;margin:4px 0 18px}
 .crouch{width:100%;min-height:84px;font-size:22px;border-radius:24px}
-.note{text-align:center;color:var(--sub);font-size:14px;margin-top:10px}
 
 /* still */
 #still{background:var(--night);color:#e9e6dd;justify-content:center;align-items:center;position:relative;
@@ -78,7 +76,9 @@ label{display:block;font-size:15px;color:var(--sub);margin:0 0 6px}
 /* ask */
 .thumb{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:18px;background:var(--line);display:block}
 .qlabel{font-size:14px;color:var(--sub);margin-top:18px}
-.question{font-size:30px;line-height:1.45;margin:4px 0 18px;text-wrap:balance;word-break:auto-phrase}
+.topics{list-style:none;padding:0;margin:8px 0 6px}
+.topics li{font-size:19px;line-height:1.5;padding:9px 0 9px 22px;position:relative;border-bottom:1px solid var(--line);word-break:auto-phrase}
+.topics li::before{content:"";position:absolute;left:4px;top:19px;width:8px;height:8px;border-radius:50%;background:var(--stone)}
 .micwrap{display:flex;flex-direction:column;align-items:center;gap:10px;margin:6px 0 16px}
 .mic{width:96px;height:96px;border-radius:50%;border:0;background:var(--rec);color:#fff;cursor:pointer;
   display:flex;align-items:center;justify-content:center;box-shadow:0 6px 18px rgba(214,69,61,.35)}
@@ -133,10 +133,11 @@ audio{width:100%;margin-top:6px}
 .pop img{width:100%;border-radius:10px;display:block}
 .pop .c{font-weight:700;margin-top:6px}
 .pop .q{color:#6b706c;font-size:12px;margin-top:2px}
-.pop .t{font-family:"Klee One",serif;font-size:15px;margin-top:4px;white-space:pre-wrap}
+.pop .t{font-size:15px;margin-top:4px;white-space:pre-wrap}
 .pop audio{width:100%;height:36px;margin-top:6px}
 .staffbar{padding:0 22px 12px;display:none}
 .staffbar.on{display:block}
+.ver{position:fixed;right:10px;bottom:calc(env(safe-area-inset-bottom) + 6px);font-size:11px;color:var(--sub);opacity:.6;z-index:7;pointer-events:none}
 .testbadge{position:fixed;bottom:calc(env(safe-area-inset-bottom) + 6px);left:8px;font-size:12px;background:var(--sun);color:var(--sunInk);
   padding:2px 8px;border-radius:999px;z-index:7;display:none}
 </style>
@@ -144,6 +145,7 @@ audio{width:100%;margin-top:6px}
 <body>
 
 <span class="testbadge" id="testbadge">テストモード</span>
+<span class="ver" id="ver"></span>
 
 <!-- はじまり -->
 <section class="screen" id="start">
@@ -170,7 +172,6 @@ audio{width:100%;margin-top:6px}
 <section class="screen" id="walk">
   <div class="top">
     <span class="catname hand" id="walkname"></span>
-    <span class="clock" id="clock"></span>
   </div>
   <div class="cairn"><svg id="cairn" viewBox="0 0 300 260" aria-hidden="true"></svg></div>
   <p class="count" id="count"></p>
@@ -178,7 +179,6 @@ audio{width:100%;margin-top:6px}
     <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
     ここで しゃがむ
   </button>
-  <p class="note">疲れたら、いつでも STUDIO B-6 に帰ってきてOK</p>
   <p class="sync" id="syncline"></p>
   <div class="links">
     <button class="link" id="tolist">じぶんの記録</button>
@@ -203,8 +203,9 @@ audio{width:100%;margin-top:6px}
 <!-- 問い -->
 <section class="screen" id="ask">
   <img class="thumb" id="askimg" alt="撮った写真">
-  <p class="qlabel">いま、ここで</p>
-  <p class="question hand" id="question"></p>
+  <p class="qlabel">話すきっかけに（どれでも、ほかのことでも）</p>
+  <ul class="topics" id="question"></ul>
+  <button class="link" id="reroll" style="padding-left:0">ほかの話題</button>
   <div class="micwrap" id="micwrap">
     <button class="mic" id="mic" aria-label="話す">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
@@ -212,7 +213,7 @@ audio{width:100%;margin-top:6px}
     <p class="mictext" id="mictext">押して、スマホに話しかけてください</p>
   </div>
   <div class="live" id="live"></div>
-  <audio id="playback" controls hidden></audio>
+  <div id="clips" class="stack" style="margin-top:6px"></div>
   <div class="stack" style="margin-top:16px">
     <div>
       <label for="words" id="wordslabel">書いて残すこともできます</label>
@@ -220,7 +221,7 @@ audio{width:100%;margin-top:6px}
     </div>
     <button class="btn primary wide" id="save">この場所を残す</button>
     <div class="row" style="justify-content:space-between">
-      <button class="link" id="reroll">別の問いにする</button>
+      <span></span>
       <button class="link" id="discard">記録しないで戻る</button>
     </div>
   </div>
@@ -271,7 +272,7 @@ const CONFIG = {
   bucket: "neko"
 };
 const SHARE = !!(CONFIG.url && CONFIG.key);
-const CUE_MIN = 30;                       // この分数で「そろそろ帰ろうか」
+const VERSION = "0.3";
 const HOME = [37.4946, 141.0003];         // 地図の初期位置（浪江町中心部）
 
 const QUESTIONS = [
@@ -289,6 +290,7 @@ const QUESTIONS = [
   "空は、どんな様子？"
 ];
 const params = new URLSearchParams(location.search);
+document.getElementById("ver").textContent = "v" + VERSION;
 const STILL_SEC = Math.max(3, parseInt(params.get("t") || "60", 10) || 60);
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -366,14 +368,8 @@ async function renderWalk() {
   let n = 0; try { n = (await allSpots()).length; } catch (e) {}
   $("cairn").innerHTML = stoneSVG(n);
   $("count").textContent = n ? `${n}つ、石を積みました` : "";
-  tick(); renderSyncLine();
+  renderSyncLine();
 }
-function tick() {
-  const st = +ls.get("start"); if (!st) return;
-  const m = Math.floor((Date.now() - st) / 60000);
-  $("clock").textContent = m >= CUE_MIN ? `歩きはじめて${m}分・そろそろ帰ろうか` : `歩きはじめて${m}分`;
-}
-setInterval(() => { if (current === "walk") tick(); }, 20000);
 $("tolist").onclick = () => show("list");
 
 /* ---------- 撮影 ---------- */
@@ -385,7 +381,7 @@ $("crouch").onclick = () => {
 };
 $("cam").onchange = async () => {
   const f = $("cam").files && $("cam").files[0]; if (!f) return;
-  draft = { id: DEVICE + "-" + Date.now(), synced: false, ts: Date.now(), cat: ls.get("cat") || "", photo: null, audio: null, audioType: "", text: "", transcript: "", question: "", lat: null, lng: null, acc: null };
+  draft = { id: DEVICE + "-" + Date.now(), synced: false, ts: Date.now(), cat: ls.get("cat") || "", photo: null, audios: [], text: "", transcript: "", question: "", lat: null, lng: null, acc: null };
   try { draft.photo = await shrink(f, 1600); } catch (e) { draft.photo = f; }
   locate(draft);
   startStill();
@@ -456,19 +452,23 @@ function chime() {
 /* ---------- 問いと声 ---------- */
 let lastQ = -1;
 function pickQuestion() {
-  let i; do { i = Math.floor(Math.random() * QUESTIONS.length); } while (i === lastQ && QUESTIONS.length > 1);
-  lastQ = i; return QUESTIONS[i];
+  // 3つの話題をランダムに（直前と同じ組み合わせは避ける）
+  const pool = QUESTIONS.slice(); const out = [];
+  while (out.length < 3 && pool.length) out.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+  const key = out.join("／"); if (key === lastQ && QUESTIONS.length > 3) return pickQuestion();
+  lastQ = key; return key;
 }
-$("reroll").onclick = () => { draft.question = pickQuestion(); $("question").textContent = draft.question; };
+function renderTopics() { $("question").innerHTML = draft.question.split("／").map(t => `<li>${esc(t)}</li>`).join(""); }
+$("reroll").onclick = () => { draft.question = pickQuestion(); renderTopics(); };
 
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 const canRecord = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder);
 let rec = null, stream = null, chunks = [], recog = null, recording = false, finalText = "", recT0 = 0, recTimer = null;
 
 function resetAsk() {
-  $("question").textContent = draft.question;
+  renderTopics();
   $("words").value = ""; $("live").innerHTML = ""; $("live").classList.remove("on");
-  $("playback").hidden = true; $("playback").removeAttribute("src");
+  $("clips").innerHTML = "";
   $("wordslabel").textContent = "書いて残すこともできます";
   finalText = "";
   $("micwrap").hidden = !canRecord;
@@ -484,13 +484,15 @@ async function startRec() {
     $("mictext").textContent = "マイクが使えませんでした。下に書いて残してください"; $("micwrap").hidden = false; return;
   }
   const type = ["audio/webm;codecs=opus", "audio/mp4", "audio/webm", "audio/aac"].find(t => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || "";
-  chunks = [];
+  chunks = []; finalText = "";
   rec = type ? new MediaRecorder(stream, { mimeType: type }) : new MediaRecorder(stream);
   rec.ondataavailable = e => e.data && e.data.size && chunks.push(e.data);
   rec.onstop = () => {
     const blob = new Blob(chunks, { type: rec.mimeType || type || "audio/webm" });
-    draft.audio = blob; draft.audioType = blob.type;
-    $("playback").src = URL.createObjectURL(blob); $("playback").hidden = false;
+    if (blob.size) {
+      draft.audios.push({ blob, type: blob.type });
+      const a = document.createElement("audio"); a.controls = true; a.src = URL.createObjectURL(blob); $("clips").appendChild(a);
+    }
     stream.getTracks().forEach(t => t.stop());
   };
   rec.start(1000);
@@ -523,11 +525,11 @@ function stopRec() {
   $("mic").classList.remove("recording");
   try { rec && rec.state !== "inactive" && rec.stop(); } catch (e) {}
   try { recog && recog.stop(); } catch (e) {}
-  $("mictext").textContent = "録音しました。もう一度押すと録り直せます";
+  $("mictext").textContent = "録音しました。押すと続けて話せます";
   setTimeout(() => {
     const t = finalText.trim();
     if (t) {
-      draft.transcript = t;
+      draft.transcript = (draft.transcript ? draft.transcript + "\n" : "") + t;
       const w = $("words"); w.value = (w.value ? w.value + "\n" : "") + t;
       $("wordslabel").textContent = "文字にしたもの（直してもOK）";
     }
@@ -554,14 +556,14 @@ async function renderList() {
   if (!spots.length) { box.innerHTML = '<p class="empty">まだ記録はありません</p>'; return; }
   box.innerHTML = spots.map((s, i) => {
     const img = s.photo ? URL.createObjectURL(s.photo) : ""; if (img) urls.push(img);
-    const au = s.audio ? URL.createObjectURL(s.audio) : ""; if (au) urls.push(au);
+    const aus = clipsOf(s).map(c => { const u = URL.createObjectURL(c.blob); urls.push(u); return u; });
     const time = new Date(s.ts).toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" });
     const map = s.lat != null ? `<a href="https://www.openstreetmap.org/?mlat=${s.lat}&mlon=${s.lng}#map=19/${s.lat}/${s.lng}" target="_blank" rel="noopener">地図で見る</a>` : '<span class="sub" style="font-size:13px">位置なし</span>';
     return `<article class="card">${img ? `<img src="${img}" alt="">` : ""}<div class="body">
-      <div class="meta"><span>${i + 1}つめの石</span><span>${time}</span>${s.acc ? `<span>誤差 約${s.acc}m</span>` : ""}${SHARE ? (s.synced ? '<span class="tag ok">みんなに届いた</span>' : '<span class="tag">送信待ち</span>') : ""}</div>
-      <p class="q">問い：${esc(s.question)}</p>
+      <div class="meta"><span>${i + 1}つめの石</span><span>${time}</span>${SHARE ? (s.synced ? '<span class="tag ok">共有済み</span>' : '<span class="tag">まだ送れていません</span>') : ""}</div>
+      <p class="q">きっかけ：${esc(s.question)}</p>
       <p class="t hand">${s.text ? esc(s.text) : '<span class="sub">（言葉なし）</span>'}</p>
-      ${au ? `<audio controls src="${au}"></audio>` : ""}
+      ${aus.map(u => `<audio controls src="${u}"></audio>`).join("")}
       <div class="acts">${map}<button class="link" data-del="${esc(s.id)}">消す</button></div></div></article>`;
   }).join("");
   box.querySelectorAll("[data-del]").forEach(b => b.onclick = async () => {
@@ -580,7 +582,10 @@ $("export").onclick = async () => {
   if (!spots.length) { toast("まだ記録がありません"); return; }
   toast("書き出しています…");
   const out = [];
-  for (const s of spots) out.push({ ...s, photo: s.photo ? await toDataURL(s.photo) : null, audio: s.audio ? await toDataURL(s.audio) : null, time: new Date(s.ts).toISOString() });
+  for (const s of spots) {
+    const audios = []; for (const c of clipsOf(s)) audios.push(await toDataURL(c.blob));
+    out.push({ ...s, photo: s.photo ? await toDataURL(s.photo) : null, audio: undefined, audios, time: new Date(s.ts).toISOString() });
+  }
   const blob = new Blob([JSON.stringify({ cat: ls.get("cat"), exported: new Date().toISOString(), spots: out }, null, 1)], { type: "application/json" });
   const a = document.createElement("a"); a.href = URL.createObjectURL(blob);
   a.download = `neko-${(ls.get("cat") || "cat").replace(/[\\/:*?"<>|\s]/g, "_")}-${new Date().toISOString().slice(0, 10)}.json`;
@@ -608,6 +613,8 @@ async function upFile(path, blob) {
   if (!r.ok) throw new Error("upload " + r.status);
 }
 const pubURL = p => p ? `${CONFIG.url}/storage/v1/object/public/${CONFIG.bucket}/${encodeURIComponent(p)}` : "";
+const clipsOf = s => s.audios || (s.audio ? [{ blob: s.audio, type: s.audioType || "" }] : []);
+const audioPaths = r => String(r.audio_path || "").split(",").filter(Boolean);
 const audioExt = t => /mp4|m4a/.test(t) ? "m4a" : /aac/.test(t) ? "aac" : /ogg/.test(t) ? "ogg" : "webm";
 
 let DEVICE = ls.get("device");
@@ -624,9 +631,10 @@ async function syncNow() {
     for (const s of todo) {
       try {
         const photoPath = s.photo ? `${s.id}.jpg` : null;
-        const audioPath = s.audio ? `${s.id}.${audioExt(s.audioType || "")}` : null;
         if (photoPath) await upFile(photoPath, s.photo);
-        if (audioPath) await upFile(audioPath, s.audio);
+        const paths = [];
+        for (const [i, c] of clipsOf(s).entries()) { const p = `${s.id}-${i + 1}.${audioExt(c.type || "")}`; await upFile(p, c.blob); paths.push(p); }
+        const audioPath = paths.length ? paths.join(",") : null;
         await api("POST", "/rest/v1/spots", [{
           id: s.id, device: DEVICE, cat: s.cat, ts: s.ts, lat: s.lat, lng: s.lng, acc: s.acc,
           question: s.question, text: s.text, photo_path: photoPath, audio_path: audioPath
@@ -688,8 +696,8 @@ function popHTML(r) {
   const time = new Date(r.ts).toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" });
   return `<div class="pop">${r.photo_path ? `<img src="${pubURL(r.photo_path)}" alt="">` : ""}
     <div class="c">${r.route ? `<span class="tag route">${+r.route}</span> ` : ""}${esc(r.cat || "")}<span style="font-weight:400;color:#6b706c;font-size:12px"> ${time}</span></div>
-    <div class="q">問い：${esc(r.question || "")}</div><div class="t">${esc(r.text || "")}</div>
-    ${r.audio_path ? `<audio controls preload="none" src="${pubURL(r.audio_path)}"></audio>` : ""}</div>`;
+    <div class="q">きっかけ：${esc(r.question || "")}</div><div class="t">${esc(r.text || "")}</div>
+    ${audioPaths(r).map(p => `<audio controls preload="none" src="${pubURL(p)}"></audio>`).join("")}</div>`;
 }
 function drawAll() {
   // 地図
@@ -713,9 +721,9 @@ function drawAll() {
     const time = new Date(r.ts).toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" });
     return `<article class="card">${r.photo_path ? `<img src="${pubURL(r.photo_path)}" alt="" loading="lazy">` : ""}<div class="body">
       <div class="meta"><span class="hand" style="font-size:16px;color:var(--ink)">${esc(r.cat || "")}</span><span>${time}</span>${r.route ? `<span class="tag route">ルート ${+r.route}</span>` : ""}</div>
-      <p class="q">問い：${esc(r.question || "")}</p>
+      <p class="q">きっかけ：${esc(r.question || "")}</p>
       <p class="t hand">${r.text ? esc(r.text) : '<span class="sub">（言葉なし）</span>'}</p>
-      ${r.audio_path ? `<audio controls preload="none" src="${pubURL(r.audio_path)}"></audio>` : ""}
+      ${audioPaths(r).map(p => `<audio controls preload="none" src="${pubURL(p)}"></audio>`).join("")}
       ${STAFF ? `<div class="acts"><span></span><button class="link" data-route="${esc(r.id)}">${r.route ? "ルートから外す" : "ルートに入れる"}</button></div>` : ""}
     </div></article>`;
   }).join("");
@@ -749,7 +757,7 @@ $("zipall").onclick = async () => {
       zip.file(name, b);
     } catch (e) {}
   }
-  zip.file("records.csv", "﻿" + ["猫,時刻,ルート,問い,言葉,緯度,経度"].concat(rows.map(r =>
+  zip.file("records.csv", "﻿" + ["猫,時刻,ルート,きっかけ,言葉,緯度,経度"].concat(rows.map(r =>
     [r.cat, new Date(r.ts).toLocaleString("ja-JP"), r.route || "", r.question, r.text, r.lat, r.lng]
       .map(v => `"${String(v == null ? "" : v).replace(/"/g, '""')}"`).join(","))).join("\n"));
   const blob = await zip.generateAsync({ type: "blob" });
