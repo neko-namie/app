@@ -21,7 +21,7 @@
   color-scheme:light;
 }
 *{box-sizing:border-box;min-width:0}
-html,body{height:100%}
+html,body{height:100%;overscroll-behavior:none}
 body{margin:0;background:var(--bg);color:var(--ink);
   font:17px/1.65 "Zen Kaku Gothic New","Hiragino Sans","Noto Sans JP",system-ui,sans-serif;
   overflow-x:clip;-webkit-tap-highlight-color:transparent}
@@ -86,6 +86,8 @@ label{display:block;font-size:15px;color:var(--sub);margin:0 0 6px}
 #camera .hint{font-size:14px;color:rgba(255,255,255,.85)}
 #camera .shutter{width:78px;height:78px;border-radius:50%;border:4px solid #fff;background:rgba(255,255,255,.25);cursor:pointer;padding:0}
 #camera .shutter:active{background:rgba(255,255,255,.6)}
+#camera .shutter:disabled{opacity:.4}
+#camera .camfallback{background:none;border:0;color:#fff;text-decoration:underline;font:inherit;font-size:14px;min-height:44px;cursor:pointer}
 
 /* ask */
 .thumb{width:100%;aspect-ratio:3/2;object-fit:cover;border-radius:18px;background:var(--line);display:block}
@@ -125,6 +127,7 @@ audio{width:100%;margin-top:6px}
 .dlg.on{display:flex}
 .dlg .box{background:var(--paper);border-radius:22px;padding:22px;width:100%;max-width:480px}
 .dlg .box p{margin-bottom:16px}
+.warn{background:#fbe9c6;color:#5a3d00;border-radius:12px;padding:10px 14px;font-size:14px;line-height:1.6;margin:0 0 14px}
 .sync{text-align:center;font-size:13px;color:var(--sub);min-height:1.4em;margin-top:4px}
 .links{display:flex;justify-content:center;gap:4px;flex-wrap:wrap}
 .tag{display:inline-block;font-size:12px;padding:1px 8px;border-radius:999px;background:var(--line);color:var(--sub)}
@@ -164,6 +167,7 @@ audio{width:100%;margin-top:6px}
 <!-- はじまり -->
 <section class="screen" id="start">
   <div class="hero">
+    <p class="warn" id="inapp" hidden>LINEなどのアプリの中で開いています。カメラやマイクが使えないことがあるので、メニューから「Safariで開く」（Androidは「Chromeで開く」）を選んでください。</p>
     <svg viewBox="0 0 150 90" aria-hidden="true">
       <ellipse cx="75" cy="80" rx="58" ry="7" fill="#d9d6cd"/>
       <path d="M38 78c0-22 16-36 37-36s37 14 37 36z" fill="#232826"/>
@@ -193,6 +197,7 @@ audio{width:100%;margin-top:6px}
     ここで しゃがむ
   </button>
   <p class="sync" id="syncline"></p>
+  <p class="sync" id="gpsline"></p>
   <div class="links">
     <button class="link" id="tolist">じぶんの記録</button>
     <button class="link" id="toall">みんなの記録</button>
@@ -224,6 +229,7 @@ audio{width:100%;margin-top:6px}
   <div class="cambottom">
     <p class="hint">しゃがんで、低いところから</p>
     <button class="shutter" id="shutter" aria-label="撮る"></button>
+    <button class="camfallback" id="camfallback" hidden>うまく映らないときは、スマホのカメラで撮る</button>
   </div>
 </section>
 
@@ -293,7 +299,7 @@ const CONFIG = {
   bucket: "neko"
 };
 const SHARE = !!(CONFIG.url && CONFIG.key);
-const VERSION = "0.13";
+const VERSION = "0.14";
 const HOME = [37.4946, 141.0003];         // 地図の初期位置（浪江町中心部）
 
 const QUESTIONS = [
@@ -329,8 +335,20 @@ async function tx(mode, fn) {
   });
 }
 const putSpot = sp => tx("readwrite", s => s.put(sp));
+// 端末に保存できないとき（プライベートブラウズ等）の予備の置き場
+const memQueue = [];
+const plain = d => { const o = Object.assign({}, d); delete o.photoReady; return o; };
+async function persist(d) {
+  try { await putSpot(plain(d)); return true; }
+  catch (e) { const i = memQueue.findIndex(x => x.id === d.id); if (i >= 0) memQueue[i] = d; else memQueue.push(d); return false; }
+}
 const delSpot = id => tx("readwrite", s => s.delete(id));
-const allSpots = async () => ((await tx("readonly", s => s.getAll())) || []).sort((a, b) => a.ts - b.ts);
+const allSpots = async () => {
+  let list = [];
+  try { list = (await tx("readonly", s => s.getAll())) || []; } catch (e) {}
+  for (const m of memQueue) if (!list.some(x => x.id === m.id)) list.push(m);
+  return list.sort((a, b) => a.ts - b.ts);
+};
 const ls = { get(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }, set(k,v){ try { localStorage.setItem(k,v); } catch(e){} } };
 
 /* ---------- 画面 ---------- */
@@ -361,6 +379,7 @@ $("go").onclick = () => {
   if (!name) { $("catname").focus(); return; }
   ls.set("cat", name);
   if (!ls.get("start")) ls.set("start", String(Date.now()));
+  startWatch();   // 最初に位置情報の許可をとっておく
   show("walk");
 };
 
@@ -391,12 +410,14 @@ $("tolist").onclick = () => show("list");
 
 /* ---------- 撮影 ---------- */
 let draft = null, actx = null;
+let nativeCam = false;
 $("crouch").onclick = () => {
   // 終わりの合図の音のため、押した瞬間に音の準備をしておく
   try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); actx.resume(); } catch (e) {}
+  if (nativeCam) { $("cam").value = ""; $("cam").click(); return; }   // 押した瞬間に開く（iPhoneはそうしないと開かない）
   openCamera();
 };
-const newDraft = () => ({ id: DEVICE + "-" + Date.now(), synced: false, ts: Date.now(), cat: ls.get("cat") || "", photo: null, raw: null, catview: false, audios: [], text: "", transcript: "", question: "", lat: null, lng: null, acc: null });
+const newDraft = () => ({ id: DEVICE + "-" + Date.now(), done: false, synced: false, ts: Date.now(), cat: ls.get("cat") || "", photo: null, raw: null, catview: false, audios: [], text: "", transcript: "", question: "", lat: null, lng: null, acc: null });
 // カメラが使えないとき：スマホ標準のカメラで撮って、あとから猫の目に加工
 $("cam").onchange = async () => {
   const f = $("cam").files && $("cam").files[0]; if (!f) return;
@@ -408,6 +429,7 @@ $("cam").onchange = async () => {
     else { draft.photo = draft.raw; draft.raw = null; }
   } catch (e) { try { draft.photo = await shrink(f, 1600); } catch (e2) { draft.photo = f; } }
   locate(draft);
+  persist(draft);
   startStill();
 };
 
@@ -451,19 +473,22 @@ function makeRenderer(canvas) {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
   const uRes = gl.getUniformLocation(pr, "res"), uCat = gl.getUniformLocation(pr, "cat");
-  return (src, w, h, isCat) => {
+  const draw = (src, w, h, isCat) => {
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
     gl.viewport(0, 0, w, h);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, src);
     gl.uniform2f(uRes, w, h); gl.uniform1f(uCat, isCat ? 1 : 0);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   };
+  draw.gl = gl;
+  return draw;
 }
+const lost = r => !r || (r.gl && r.gl.isContextLost());
 const fit = (w, h, max) => { const k = Math.min(1, max / Math.max(w, h)); return [Math.round(w * k), Math.round(h * k)]; };
 let capCanvas = null, capRender = null;
 function renderBlob(src, w, h) {
   const [W, H] = fit(w, h, 1600);
-  if (!capCanvas) { capCanvas = document.createElement("canvas"); capRender = makeRenderer(capCanvas); }
+  if (!capCanvas || lost(capRender)) { capCanvas = document.createElement("canvas"); try { capRender = makeRenderer(capCanvas); } catch (e) { capRender = null; } }
   if (!capRender) return plainBlob(src, w, h);
   capRender(src, W, H, true);
   return new Promise((res, rej) => capCanvas.toBlob(b => b ? res(b) : rej(new Error("toBlob")), "image/jpeg", 0.88));
@@ -484,15 +509,28 @@ function crop32(src, sw, sh) {
 }
 const loadImage = f => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(f); });
 
-let camStream = null, camRender = null, camRAF = 0;
+let camStream = null, camRender = null, camRAF = 0, shooting = false, camOpening = false, fbTimer = null;
+function camFailed() {
+  closeCamera(); nativeCam = true; show("walk");
+  toast("カメラを起動できませんでした。もう一度押すと、スマホのカメラで撮れます");
+}
 async function openCamera() {
-  if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) { $("cam").value = ""; $("cam").click(); return; }
+  if (camOpening) return;
+  if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) { nativeCam = true; $("cam").value = ""; $("cam").click(); return; }
+  camOpening = true;
   try {
     camStream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1440 } } });
-  } catch (e) { $("cam").value = ""; $("cam").click(); return; }
+  } catch (e) { camOpening = false; camFailed(); return; }
+  camOpening = false;
   const v = $("camvideo"); v.srcObject = camStream;
   try { await v.play(); } catch (e) {}
-  if (!camRender) { try { camRender = makeRenderer($("camcanvas")); } catch (e) { camRender = null; } }
+  if (lost(camRender)) {
+    // 前回の描画が失われていたら、描画面ごと作り直す
+    const old = $("camcanvas"), nc = old.cloneNode(false); old.replaceWith(nc);
+    try { camRender = makeRenderer(nc); } catch (e) { camRender = null; }
+  }
+  shooting = false; $("shutter").disabled = false; $("camfallback").hidden = true;
+  clearTimeout(fbTimer); fbTimer = setTimeout(() => { if (current === "camera" && !v.videoWidth) $("camfallback").hidden = false; }, 4000);
   show("camera");
   const loop = () => {
     if (current !== "camera") return;
@@ -503,12 +541,14 @@ async function openCamera() {
   loop();
 }
 function closeCamera() {
-  cancelAnimationFrame(camRAF);
+  cancelAnimationFrame(camRAF); clearTimeout(fbTimer);
   if (camStream) camStream.getTracks().forEach(t => t.stop()); camStream = null;
 }
 $("camclose").onclick = () => { closeCamera(); show("walk"); };
+$("camfallback").onclick = () => { closeCamera(); nativeCam = true; show("walk"); $("cam").value = ""; $("cam").click(); };
 $("shutter").onclick = async () => {
-  const v = $("camvideo"); if (!v.videoWidth) return;
+  const v = $("camvideo"); if (!v.videoWidth || shooting) return;
+  shooting = true; $("shutter").disabled = true;
   draft = newDraft();
   // その瞬間の映像を写し取ってから、加工は1分間の裏で進める
   const snap = crop32(v, v.videoWidth, v.videoHeight), W = snap.width, H = snap.height;
@@ -519,6 +559,7 @@ $("shutter").onclick = async () => {
     d.raw = await plainBlob(snap, W, H);
     if (useCat) { d.photo = await renderBlob(snap, W, H); d.catview = true; } else { d.photo = d.raw; d.raw = null; }
   })().catch(() => {});
+  d.photoReady.then(() => { if (!d.discarded) persist(d); });
   startStill();
 };
 function shrink(file, max) {
@@ -533,11 +574,31 @@ function shrink(file, max) {
     img.onerror = rej; img.src = url;
   });
 }
+let lastPos = null, watchId = null;
+function gpsMsg(t) { $("gpsline").textContent = t || ""; }
+function startWatch() {
+  if (!navigator.geolocation || watchId != null) return;
+  try {
+    watchId = navigator.geolocation.watchPosition(p => {
+      lastPos = { lat: +p.coords.latitude.toFixed(6), lng: +p.coords.longitude.toFixed(6), acc: Math.round(p.coords.accuracy), t: Date.now() };
+      gpsMsg("");
+    }, e => {
+      if (e.code === 1) { gpsMsg("位置情報がオフになっています。記録が地図に表示されません（スタッフに声をかけてください）"); watchId = null; }
+    }, { enableHighAccuracy: true, maximumAge: 10000, timeout: 30000 });
+  } catch (e) {}
+}
+function setPos(d, p) {
+  if (!p || d.discarded) return;
+  if (d.lat != null && d.acc != null && p.acc >= d.acc) return;   // より正確なときだけ上書き
+  d.lat = p.lat; d.lng = p.lng; d.acc = p.acc;
+  if (d.done) { d.synced = false; persist(d).then(syncNow); }   // 保存後に届いた位置も反映する
+}
 function locate(d) {
+  if (lastPos && Date.now() - lastPos.t < 60000) setPos(d, lastPos);
   if (!navigator.geolocation) return;
   navigator.geolocation.getCurrentPosition(p => {
-    d.lat = +p.coords.latitude.toFixed(6); d.lng = +p.coords.longitude.toFixed(6); d.acc = Math.round(p.coords.accuracy);
-  }, () => {}, { enableHighAccuracy: true, timeout: 20000, maximumAge: 30000 });
+    setPos(d, { lat: +p.coords.latitude.toFixed(6), lng: +p.coords.longitude.toFixed(6), acc: Math.round(p.coords.accuracy) });
+  }, () => {}, { enableHighAccuracy: true, timeout: 30000, maximumAge: 15000 });
 }
 
 /* ---------- 1分間 ---------- */
@@ -602,7 +663,8 @@ function chime() {
 
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 const canRecord = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder);
-let rec = null, stream = null, chunks = [], recog = null, recording = false, finalText = "", recT0 = 0, recTimer = null;
+let rec = null, chunks = [], recog = null, recording = false, finalText = "", recT0 = 0, recTimer = null, recDone = null, micBusy = false, recogFails = 0;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 function resetAsk() {
 
@@ -614,27 +676,40 @@ function resetAsk() {
   $("mictext").textContent = "ボタンを押して、スマホに話しかける";
   $("mic").classList.remove("recording");
 }
-$("mic").onclick = () => recording ? stopRec() : startRec();
+$("mic").onclick = async () => {
+  if (micBusy) return;
+  micBusy = true;
+  try { if (recording) await stopRec(); else await startRec(); } finally { micBusy = false; }
+};
 
 async function startRec() {
+  const d = draft; if (!d) return;
+  let stream;
   try {
     stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
   } catch (e) {
-    $("mictext").textContent = "マイクが使えませんでした。下に書いて残してください"; $("micwrap").hidden = false; return;
+    $("mictext").textContent = "マイクが使えませんでした。下に直接入力してください"; $("micwrap").hidden = false; return;
   }
+  if (draft !== d) { stream.getTracks().forEach(t => t.stop()); return; }
   const type = ["audio/webm;codecs=opus", "audio/mp4", "audio/webm", "audio/aac"].find(t => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || "";
-  chunks = []; finalText = "";
-  rec = type ? new MediaRecorder(stream, { mimeType: type }) : new MediaRecorder(stream);
-  rec.ondataavailable = e => e.data && e.data.size && chunks.push(e.data);
-  rec.onstop = () => {
-    const blob = new Blob(chunks, { type: rec.mimeType || type || "audio/webm" });
-    if (blob.size) {
-      draft.audios.push({ blob, type: blob.type });
-      const a = document.createElement("audio"); a.controls = true; a.src = URL.createObjectURL(blob); $("clips").appendChild(a);
-    }
-    stream.getTracks().forEach(t => t.stop());
-  };
-  rec.start(1000);
+  const myChunks = []; chunks = myChunks; finalText = "";
+  try { rec = type ? new MediaRecorder(stream, { mimeType: type }) : new MediaRecorder(stream); }
+  catch (e) { stream.getTracks().forEach(t => t.stop()); $("mictext").textContent = "録音できませんでした。下に直接入力してください"; return; }
+  const r = rec;
+  r.ondataavailable = e => e.data && e.data.size && myChunks.push(e.data);
+  recDone = new Promise(res => {
+    r.onstop = () => {
+      stream.getTracks().forEach(t => t.stop());
+      const blob = new Blob(myChunks, { type: r.mimeType || type || "audio/webm" });
+      if (blob.size && !d.discarded) {
+        d.audios.push({ blob, type: blob.type });
+        if (draft === d) { const a = document.createElement("audio"); a.controls = true; a.src = URL.createObjectURL(blob); $("clips").appendChild(a); }
+        persist(d);
+      }
+      res();
+    };
+  });
+  r.start(1000);
   recording = true; recT0 = Date.now();
   $("mic").classList.add("recording");
   recTimer = setInterval(() => { $("mictext").textContent = `聞いています… ${Math.floor((Date.now() - recT0) / 1000)}秒（もう一度押すと止まります）`; }, 500);
@@ -654,38 +729,65 @@ function startRecog() {
       }
       $("live").innerHTML = esc(finalText) + "<i>" + esc(interim) + "</i>";
     };
-    recog.onerror = () => {};
-    recog.onend = () => { if (recording) { try { recog.start(); } catch (e) {} } };
+    recog.onerror = e => { if (e && /not-allowed|service-not-allowed|audio-capture/.test(e.error)) recogFails = 99; else recogFails++; };
+    recog.onend = () => {
+      // 何度も失敗するときは、文字起こしだけあきらめる（録音は続く）
+      if (recording && recogFails < 8) { try { recog.start(); } catch (e) {} }
+      else if (recogFails >= 8) $("live").classList.remove("on");
+    };
     recog.start();
   } catch (e) { recog = null; }
 }
-function stopRec() {
+// 録音を止めて、音声と文字起こしが確実に残るまで待つ
+async function stopRec() {
+  if (!recording) return;
+  const d = draft;
   recording = false; clearInterval(recTimer);
   $("mic").classList.remove("recording");
+  $("mictext").textContent = "まとめています…";
   try { rec && rec.state !== "inactive" && rec.stop(); } catch (e) {}
   try { recog && recog.stop(); } catch (e) {}
-  $("mictext").textContent = "録音しました。押すと続けて話せます";
-  setTimeout(() => {
-    const t = finalText.trim();
-    if (t) {
-      draft.transcript = (draft.transcript ? draft.transcript + "\n" : "") + t;
+  await Promise.race([recDone || Promise.resolve(), sleep(4000)]);
+  await sleep(800);   // 文字起こしの最後の言葉を待つ
+  const t = finalText.trim(); finalText = "";
+  if (t && d && !d.discarded) {
+    d.transcript = (d.transcript ? d.transcript + "\n" : "") + t;
+    if (draft === d) {
       const w = $("words"); w.value = (w.value ? w.value + "\n" : "") + t;
       $("wordslabel").textContent = "文字にしたもの（直してもOK）";
     }
-  }, 700);
+    d.text = $("words").value.trim(); persist(d);
+  }
+  if (draft === d) $("mictext").textContent = "録音しました。押すと続けて話せます";
 }
+let saving = false;
 $("save").onclick = async () => {
-  if (recording) stopRec();
-  await new Promise(r => setTimeout(r, recording ? 900 : 50));
-  draft.text = $("words").value.trim();
-  if (draft.photoReady) { await draft.photoReady; delete draft.photoReady; }
-  try { await putSpot(draft); toast("石をひとつ、積みました"); }
-  catch (e) { toast("保存できませんでした"); return; }
-  draft = null; show("walk"); syncNow();
+  if (saving || !draft) return;
+  saving = true; $("save").disabled = true;
+  try {
+    const d = draft;
+    if (recording) await stopRec();
+    while (micBusy) await sleep(100);
+    d.text = $("words").value.trim();
+    if (d.photoReady) { await Promise.race([d.photoReady, sleep(15000)]); delete d.photoReady; }
+    d.done = true;
+    await persist(d);
+    toast("石をひとつ、積みました");
+    draft = null; show("walk"); syncNow();
+  } finally { saving = false; $("save").disabled = false; }
 };
 $("discard").onclick = async () => {
-  if (await ask("この場所は記録せずに戻りますか？")) { if (recording) stopRec(); draft = null; show("walk"); }
+  if (!(await ask("この場所は記録せずに戻りますか？"))) return;
+  const d = draft; if (!d) return;
+  d.discarded = true;
+  if (recording) await stopRec();
+  draft = null;
+  try { await delSpot(d.id); } catch (e) {}
+  const i = memQueue.findIndex(x => x.id === d.id); if (i >= 0) memQueue.splice(i, 1);
+  show("walk");
 };
+// 書いている途中の言葉も、こまめに端末に残す
+$("words").addEventListener("input", () => { if (draft) { draft.text = $("words").value.trim(); clearTimeout(draft._t); draft._t = setTimeout(() => draft && persist(draft), 800); } });
 
 /* ---------- 記録の一覧 ---------- */
 const urls = [];
@@ -758,8 +860,13 @@ function hdr(extra) {
   if (CONFIG.key.startsWith("eyJ")) h.Authorization = "Bearer " + CONFIG.key;
   return h;
 }
+// 電波が悪いときに通信が固まり続けないよう、時間を区切る
+function tfetch(url, opt, ms) {
+  const c = new AbortController(), t = setTimeout(() => c.abort(), ms || 30000);
+  return fetch(url, Object.assign({}, opt, { signal: c.signal })).finally(() => clearTimeout(t));
+}
 async function api(method, path, body, extra) {
-  const r = await fetch(CONFIG.url + path, {
+  const r = await tfetch(CONFIG.url + path, {
     method, headers: hdr(Object.assign(body !== undefined ? { "Content-Type": "application/json" } : {}, extra || {})),
     body: body !== undefined ? JSON.stringify(body) : undefined
   });
@@ -767,9 +874,9 @@ async function api(method, path, body, extra) {
   const t = await r.text(); return t ? JSON.parse(t) : null;
 }
 async function upFile(path, blob) {
-  const r = await fetch(`${CONFIG.url}/storage/v1/object/${CONFIG.bucket}/${path}`, {
+  const r = await tfetch(`${CONFIG.url}/storage/v1/object/${CONFIG.bucket}/${path}`, {
     method: "POST", headers: hdr({ "Content-Type": blob.type || "application/octet-stream", "x-upsert": "true" }), body: blob
-  });
+  }, 90000);
   if (!r.ok) throw new Error("upload " + r.status);
 }
 const pubURL = p => p ? `${CONFIG.url}/storage/v1/object/public/${CONFIG.bucket}/${encodeURIComponent(p)}` : "";
@@ -780,14 +887,14 @@ const audioExt = t => /mp4|m4a/.test(t) ? "m4a" : /aac/.test(t) ? "aac" : /ogg/.
 let DEVICE = ls.get("device");
 if (!DEVICE) { DEVICE = Math.random().toString(36).slice(2, 10); ls.set("device", DEVICE); }
 
-let syncing = false, pending = 0, lastErr = false;
+let syncing = false, pending = 0, lastErr = false, lastErrMsg = "";
 async function syncNow() {
   if (!SHARE || syncing) return;
   syncing = true;
   try {
     const spots = await allSpots();
-    const todo = spots.filter(s => !s.synced);
-    pending = todo.length; lastErr = false;
+    const todo = spots.filter(s => !s.synced && s.done !== false);
+    pending = todo.length; lastErr = false; lastErrMsg = "";
     for (const s of todo) {
       try {
         const photoPath = s.photo ? `${s.id}.jpg` : null;
@@ -800,8 +907,10 @@ async function syncNow() {
           id: s.id, device: DEVICE, cat: s.cat, ts: s.ts, lat: s.lat, lng: s.lng, acc: s.acc,
           question: s.question, text: s.text, photo_path: photoPath, audio_path: audioPath
         }], { Prefer: "resolution=merge-duplicates,return=minimal" });
-        s.synced = true; await putSpot(s); pending--;
-      } catch (e) { lastErr = true; break; }
+        s.synced = true; await persist(s);
+        const m = memQueue.findIndex(x => x.id === s.id); if (m >= 0) memQueue.splice(m, 1);
+        pending--;
+      } catch (e) { lastErr = true; lastErrMsg = e && e.name === "AbortError" ? "時間切れ" : String(e && e.message || e); break; }
     }
   } catch (e) { lastErr = true; }
   syncing = false; renderSyncLine();
@@ -810,16 +919,21 @@ async function syncNow() {
 function renderSyncLine() {
   const el = $("syncline");
   if (!SHARE) { el.textContent = ""; return; }
-  if (pending > 0) el.textContent = lastErr ? `${pending}つ送信待ち（電波が戻ったら自動で送ります）` : `${pending}つ送信中…`;
+  if (pending > 0) el.textContent = (lastErr ? `${pending}つ送信待ち（電波が戻ったら自動で送ります）` : `${pending}つ送信中…`) + (STAFF && lastErrMsg ? `［${lastErrMsg}］` : "");
   else el.textContent = "";
 }
 window.addEventListener("online", syncNow);
-document.addEventListener("visibilitychange", () => { if (!document.hidden) syncNow(); });
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) { syncNow(); return; }
+  // 画面を離れたら、カメラと録音は止める（戻ったときに固まらないように）
+  if (current === "camera") { closeCamera(); show("walk"); }
+  if (recording) stopRec();
+});
 setInterval(syncNow, 30000);
 
 /* ---------- みんなの記録 ---------- */
 const STAFF = params.has("staff");
-let map = null, layer = null, rows = [], allTimer = null, firstFit = true, tab = "map";
+let map = null, layer = null, rows = [], allTimer = null, firstFit = true, tab = "map", lastSig = "";
 $("toall").onclick = () => show("all");
 $("back2").onclick = () => show("walk");
 function setTab(t) {
@@ -845,11 +959,15 @@ async function openAll() {
   allTimer = setInterval(() => { if (current === "all") loadAll(); else clearInterval(allTimer); }, 20000);
 }
 async function loadAll() {
-  if (!SHARE) { rows = []; drawAll(); return; }
+  if (!SHARE) { rows = []; lastSig = ""; drawAll(); return; }
   try {
     rows = await api("GET", "/rest/v1/spots?select=*&order=ts.asc") || [];
     $("allinfo").textContent = `${rows.length}個の石・${new Set(rows.map(r => r.cat)).size}匹の猫`;
-  } catch (e) { $("allinfo").textContent = "読み込めませんでした。電波のよい場所でもう一度開いてください"; }
+  } catch (e) { $("allinfo").textContent = "読み込めませんでした。電波のよい場所でもう一度開いてください"; return; }
+  // 再生中の音声や開いている写真を閉じないよう、変化があったときだけ描き直す
+  const sig = JSON.stringify(rows.map(r => [r.id, r.route, r.text, r.photo_path, r.audio_path, r.lat, r.lng, r.cat]));
+  if (sig === lastSig) return;
+  lastSig = sig;
   drawAll();
 }
 function popHTML(r) {
@@ -902,11 +1020,62 @@ async function toggleRoute(id) {
       await api("PATCH", "/rest/v1/spots?id=eq." + encodeURIComponent(id), { route: next }, { Prefer: "return=minimal" });
     }
   } catch (e) { toast("更新できませんでした"); }
-  loadAll();
+  lastSig = ""; loadAll();
 }
 /* ---------- 起動 ---------- */
-if (ls.get("start") && ls.get("cat")) show("walk"); else show("start");
-syncNow();
+// LINEなどのアプリ内ブラウザでは注意を出す
+if (/Line\/|FBAN|FBAV|Instagram|MicroMessenger|Twitter/i.test(navigator.userAgent)) $("inapp").hidden = false;
+
+// Androidの「戻る」でアプリから出てしまわないように
+try {
+  history.replaceState({ neko: 0 }, ""); history.pushState({ neko: 1 }, "");
+  window.addEventListener("popstate", () => {
+    history.pushState({ neko: 1 }, "");
+    if (current === "camera") { closeCamera(); show("walk"); }
+    else if (current === "list" || current === "all") show("walk");
+    // 1分間・話す画面・はじまり・歩く画面では何もしない
+  });
+} catch (e) {}
+// 記録の途中で再読み込み・閉じようとしたら確認する
+window.addEventListener("beforeunload", e => { if (draft || recording) { e.preventDefault(); e.returnValue = ""; } });
+
+// 前回、途中で閉じてしまった記録を救出する
+async function recover() {
+  let list = []; try { list = (await tx("readonly", s => s.getAll())) || []; } catch (e) { return; }
+  for (const s of list) {
+    if (s.done !== false) continue;
+    if (!s.photo && !(s.audios && s.audios.length) && !s.text) { try { await delSpot(s.id); } catch (e) {} continue; }
+    s.done = true; s.recovered = true;
+    try { await putSpot(s); } catch (e) {}
+  }
+}
+
+// スタッフ用：貸し出し端末を次の人のためにリセット（?reset）
+async function resetDevice() {
+  const spots = await allSpots();
+  const unsent = spots.filter(s => !s.synced && s.done !== false).length;
+  if (SHARE && unsent) {
+    await syncNow();
+    const still = (await allSpots()).filter(s => !s.synced && s.done !== false).length;
+    if (still && !(await ask(`まだ送信できていない記録が${still}つあります。リセットするとこの記録は消えます。それでもリセットしますか？`))) return false;
+  }
+  if (!(await ask("この端末の猫の名前と記録をリセットしますか？（送信済みの記録はみんなの記録に残ります）"))) return false;
+  try { await tx("readwrite", s => s.clear()); } catch (e) {}
+  try { localStorage.removeItem("cat"); localStorage.removeItem("start"); } catch (e) {}
+  return true;
+}
+
+(async () => {
+  await recover();
+  if (params.has("reset")) {
+    const done = await resetDevice();
+    const u = new URL(location.href); u.searchParams.delete("reset");
+    history.replaceState({ neko: 1 }, "", u.pathname + u.search);
+    if (done) { $("catname").value = ""; checkName(); show("start"); toast("リセットしました"); syncNow(); return; }
+  }
+  if (ls.get("start") && ls.get("cat")) { startWatch(); show("walk"); } else show("start");
+  syncNow();
+})();
 }
 </script>
 </body>
