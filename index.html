@@ -77,7 +77,7 @@ label{display:block;font-size:15px;color:var(--sub);margin:0 0 6px}
   font:inherit;font-size:14px;min-height:40px;padding:0 16px;cursor:pointer}
 /* カメラ */
 #camera{background:#000;color:#fff;padding:0;position:relative;overflow:hidden}
-#camera canvas,#camera video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#camera canvas,#camera video{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(100vw,150dvh);height:auto;aspect-ratio:3/2;object-fit:cover}
 #camera video{opacity:0;pointer-events:none}
 #camera .camtop{position:absolute;left:0;right:0;top:0;padding:calc(env(safe-area-inset-top) + 14px) 16px 14px;display:flex;justify-content:space-between;align-items:center;gap:10px;
   background:linear-gradient(rgba(0,0,0,.55),transparent)}
@@ -91,7 +91,7 @@ label{display:block;font-size:15px;color:var(--sub);margin:0 0 6px}
 @media (prefers-reduced-motion:reduce){#still .breath{animation:none;opacity:.4}}
 
 /* ask */
-.thumb{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:18px;background:var(--line);display:block}
+.thumb{width:100%;aspect-ratio:3/2;object-fit:cover;border-radius:18px;background:var(--line);display:block}
 .qlabel{font-size:14px;color:var(--sub);margin-top:18px}
 .topics{list-style:none;padding:0;margin:8px 0 6px}
 .topics li{font-size:19px;line-height:1.5;padding:9px 0 9px 22px;position:relative;border-bottom:1px solid var(--line);word-break:auto-phrase}
@@ -112,7 +112,7 @@ audio{width:100%;margin-top:6px}
 
 /* list */
 .card{background:var(--paper);border-radius:18px;overflow:hidden;border:1px solid var(--line)}
-.card img{width:100%;aspect-ratio:4/3;object-fit:cover;display:block}
+.card img{width:100%;aspect-ratio:3/2;object-fit:cover;display:block}
 .card .body{padding:14px 16px 16px}
 .card .meta{font-size:13px;color:var(--sub);display:flex;gap:10px;flex-wrap:wrap}
 .card .q{font-size:15px;color:var(--sub);margin-top:8px}
@@ -307,7 +307,7 @@ const CONFIG = {
   bucket: "neko"
 };
 const SHARE = !!(CONFIG.url && CONFIG.key);
-const VERSION = "0.6";
+const VERSION = "0.7";
 const HOME = [37.4946, 141.0003];         // 地図の初期位置（浪江町中心部）
 
 const QUESTIONS = [
@@ -418,9 +418,9 @@ $("cam").onchange = async () => {
   const f = $("cam").files && $("cam").files[0]; if (!f) return;
   draft = newDraft();
   try {
-    const img = await loadImage(f);
-    draft.raw = await plainBlob(img, img.naturalWidth, img.naturalHeight);
-    if (catMode) { draft.photo = await renderBlob(img, img.naturalWidth, img.naturalHeight); draft.catview = true; }
+    const img = await loadImage(f), c = crop32(img, img.naturalWidth, img.naturalHeight);
+    draft.raw = await plainBlob(c, c.width, c.height);
+    if (catMode) { draft.photo = await renderBlob(c, c.width, c.height); draft.catview = true; }
     else { draft.photo = draft.raw; draft.raw = null; }
   } catch (e) { try { draft.photo = await shrink(f, 1600); } catch (e2) { draft.photo = f; } }
   locate(draft);
@@ -489,6 +489,15 @@ function plainBlob(src, w, h) {
   const c = document.createElement("canvas"); c.width = W; c.height = H; c.getContext("2d").drawImage(src, 0, 0, W, H);
   return new Promise((res, rej) => c.toBlob(b => b ? res(b) : rej(new Error("toBlob")), "image/jpeg", 0.88));
 }
+// 中央から3:2の横長を切り出す（最大 1600×1067）
+function crop32(src, sw, sh) {
+  let w = sw, h = sw / 1.5;
+  if (h > sh) { h = sh; w = sh * 1.5; }
+  const [W, H] = fit(w, h, 1600);
+  const c = document.createElement("canvas"); c.width = W; c.height = H;
+  c.getContext("2d").drawImage(src, (sw - w) / 2, (sh - h) / 2, w, h, 0, 0, W, H);
+  return c;
+}
 const loadImage = f => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(f); });
 
 let camStream = null, camRender = null, camRAF = 0;
@@ -518,8 +527,7 @@ $("shutter").onclick = async () => {
   const v = $("camvideo"); if (!v.videoWidth) return;
   draft = newDraft();
   // その瞬間の映像を写し取ってから、加工は1分間の裏で進める
-  const [W, H] = fit(v.videoWidth, v.videoHeight, 1600);
-  const snap = document.createElement("canvas"); snap.width = W; snap.height = H; snap.getContext("2d").drawImage(v, 0, 0, W, H);
+  const snap = crop32(v, v.videoWidth, v.videoHeight), W = snap.width, H = snap.height;
   const useCat = catMode && !!camRender, d = draft;
   closeCamera();
   locate(d);
