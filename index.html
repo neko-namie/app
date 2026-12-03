@@ -66,12 +66,10 @@ label{display:block;font-size:15px;color:var(--sub);margin:0 0 6px}
 #still{background:var(--night);color:#e9e6dd;justify-content:center;align-items:center;position:relative;
   user-select:none;-webkit-user-select:none;touch-action:none;overflow:hidden}
 #still .bgimg{position:absolute;inset:-30px;background-size:cover;background-position:center;filter:blur(24px) brightness(.35);opacity:.9}
-#still .msg{position:relative;font-size:24px;text-align:center;line-height:1.7;transition:opacity 3s}
-#still .msg.fade{opacity:0}
+#still .stillbox{position:relative;display:flex;flex-direction:column;align-items:center;gap:26px;padding:0 24px;max-width:520px}
+#still .msg{font-size:21px;text-align:center;line-height:1.7;margin:0}
+#still .topiclist{list-style:none;margin:0;padding:0;font-size:16px;line-height:2.1;color:rgba(233,230,221,.82);text-align:center}
 #still .ring{position:absolute;bottom:calc(env(safe-area-inset-bottom) + 96px);width:46px;height:46px}
-#still .topic{position:absolute;left:10%;right:10%;top:50%;transform:translateY(-50%);font-size:22px;line-height:1.7;text-align:center;
-  opacity:0;transition:opacity 1.4s ease;word-break:auto-phrase;margin:0}
-#still .topic.on{opacity:1}
 #still .skip{position:absolute;right:max(16px,env(safe-area-inset-right));bottom:calc(env(safe-area-inset-bottom) + 24px);
   background:rgba(233,230,221,.12);color:rgba(233,230,221,.8);border:1px solid rgba(233,230,221,.25);border-radius:999px;
   font:inherit;font-size:14px;min-height:40px;padding:0 16px;cursor:pointer}
@@ -237,7 +235,7 @@ audio{width:100%;margin-top:6px}
       <p class="sub">気になった場所でしゃがんで、写真を一枚。<br>それから1分間、ただそこにいてください。</p>
     </div>
     <div>
-      <label for="catname">あなたは、なんという猫？</label>
+      <label for="catname">あなたはなんという猫？</label>
       <input type="text" id="catname" placeholder="例：日なた好きのトラ" autocomplete="off" maxlength="30">
     </div>
   </div>
@@ -270,14 +268,16 @@ audio{width:100%;margin-top:6px}
 <!-- 1分間 -->
 <section class="screen" id="still" aria-live="polite">
   <div class="bgimg" id="stillbg"></div>
-  <p class="msg hand" id="stillmsg">しばらく、<br>ここにいてください</p>
+  <div class="stillbox">
+    <p class="msg" id="stillmsg">しばらく、ここにいてください</p>
+    <ul class="topiclist" id="topiclist"></ul>
+  </div>
   <svg class="ring" viewBox="0 0 46 46" aria-hidden="true">
     <circle cx="23" cy="23" r="20" fill="none" stroke="rgba(233,230,221,.15)" stroke-width="2"/>
     <circle id="ringarc" cx="23" cy="23" r="20" fill="none" stroke="rgba(233,230,221,.55)" stroke-width="2"
       stroke-dasharray="125.66" stroke-dashoffset="125.66" transform="rotate(-90 23 23)" stroke-linecap="round"/>
   </svg>
-  <p class="topic" id="stilltopic"></p>
-  <button class="skip" id="skip">スキップして話す →</button>
+  <button class="skip" id="skip">スキップ</button>
 </section>
 
 <!-- カメラ -->
@@ -388,7 +388,7 @@ const CONFIG = {
   bucket: "neko"
 };
 const SHARE = !!(CONFIG.url && CONFIG.key);
-const VERSION = "0.17";
+const VERSION = "0.18";
 const HOME = [37.49227971796616, 140.98456393696253];   // 地図の初期位置
 
 const QUESTIONS = [
@@ -498,17 +498,15 @@ function stoneSVG(n) {
 async function renderWalk() {
   let n = 0; try { n = (await allSpots()).length; } catch (e) {}
   $("cairn").innerHTML = stoneSVG(n);
-  $("count").textContent = n ? `${n}つ、石を積みました` : "";
+  $("count").textContent = "";
   renderSyncLine();
 }
 $("tolist").onclick = () => show("list");
 
 /* ---------- 撮影 ---------- */
-let draft = null, actx = null;
+let draft = null;
 let nativeCam = false;
 $("crouch").onclick = () => {
-  // 終わりの合図の音のため、押した瞬間に音の準備をしておく
-  try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); actx.resume(); } catch (e) {}
   if (nativeCam) { $("cam").value = ""; $("cam").click(); return; }   // 押した瞬間に開く（iPhoneはそうしないと開かない）
   pendingParent = null;
   if (PHASE === 3) {
@@ -711,17 +709,10 @@ function locate(d) {
 
 /* ---------- 1分間 ---------- */
 let wake = null, stillTimer = null, topicTimers = [], stillDone = false;
-function flowTopics() {
-  const el = $("stilltopic"); el.classList.remove("on"); el.textContent = "";
-  topicTimers.forEach(clearTimeout); topicTimers = [];
-  const pool = QUESTIONS.slice();   // 決まった順に流す
-  const start = Math.min(6, STILL_SEC * .1), slot = STILL_SEC >= 30 ? 9 : Math.max(1.5, (STILL_SEC - start) / 2);
-  const shown = [];
-  for (let k = 0; start + k * slot + slot * .6 < STILL_SEC && k < pool.length; k++) {
-    const t = (start + k * slot) * 1000, q = pool[k];
-    topicTimers.push(setTimeout(() => { el.textContent = q; el.classList.add("on"); shown.push(q); draft.question = shown.join("／"); }, t));
-    topicTimers.push(setTimeout(() => el.classList.remove("on"), t + slot * 1000 - 1600));
-  }
+// 問いは全部、1分間ずっと表示しておく
+function showTopics() {
+  $("topiclist").innerHTML = QUESTIONS.map(q => `<li>${esc(q)}</li>`).join("");
+  if (draft) draft.question = QUESTIONS.join("／");
 }
 $("skip").onclick = () => endStill();
 async function startStill() {
@@ -733,11 +724,9 @@ async function startStill() {
     const url = URL.createObjectURL(d.photo);
     $("stillbg").style.backgroundImage = `url("${url}")`; $("askimg").src = url;
   });
-  $("stillmsg").classList.remove("fade");
   show("still");
   try { navigator.wakeLock.request("screen").then(w => { wake = w; }, () => {}); } catch (e) {}
-  setTimeout(() => $("stillmsg").classList.add("fade"), Math.min(5000, STILL_SEC * 80));
-  flowTopics();
+  showTopics();
   const t0 = Date.now(), arc = $("ringarc");
   clearInterval(stillTimer);
   stillTimer = setInterval(() => {
@@ -749,21 +738,9 @@ async function startStill() {
 function endStill() {
   if (stillDone || !draft) return; stillDone = true;
   clearInterval(stillTimer); topicTimers.forEach(clearTimeout); topicTimers = [];
-  chime(); try { navigator.vibrate && navigator.vibrate([180, 120, 180]); } catch (e) {}
+  try { navigator.vibrate && navigator.vibrate([180, 120, 180]); } catch (e) {}   // 音は鳴らさず、振動だけ
   try { wake && wake.release(); } catch (e) {} wake = null;
   resetAsk(); show("ask");
-}
-function chime() {
-  if (!actx) return;
-  try {
-    const now = actx.currentTime;
-    [[660, 0], [880, .28]].forEach(([f, d]) => {
-      const o = actx.createOscillator(), g = actx.createGain();
-      o.type = "sine"; o.frequency.value = f;
-      g.gain.setValueAtTime(0, now + d); g.gain.linearRampToValueAtTime(.25, now + d + .03); g.gain.exponentialRampToValueAtTime(.001, now + d + 1.6);
-      o.connect(g).connect(actx.destination); o.start(now + d); o.stop(now + d + 1.7);
-    });
-  } catch (e) {}
 }
 
 /* ---------- 問いと声 ---------- */
@@ -811,7 +788,6 @@ async function startRec() {
       const blob = new Blob(myChunks, { type: r.mimeType || type || "audio/webm" });
       if (blob.size && !d.discarded) {
         d.audios.push({ blob, type: blob.type });
-        if (draft === d) { const a = document.createElement("audio"); a.controls = true; a.src = URL.createObjectURL(blob); $("clips").appendChild(a); }
         persist(d);
       }
       res();
@@ -922,8 +898,7 @@ function drawMyMap(items) {
     if (s.lat == null || s.lng == null) return;
     const icon = L.divIcon({ className: "", iconSize: [46, 46], iconAnchor: [23, 23], html: `<div class="pm" style="background-image:url('${img}')"></div>` });
     const pop = `<div class="pop">${img ? `<img src="${img}" alt="">` : ""}<div class="c">${time}</div>
-      <div class="q">きっかけ：${esc(s.question || "")}</div><div class="t">${esc(s.text || "")}</div>
-      ${aus.map(u => `<audio controls src="${u}"></audio>`).join("")}</div>`;
+      <div class="t">${esc(s.text || "")}</div></div>`;
     L.marker([s.lat, s.lng], { icon }).bindPopup(pop, { maxWidth: 240 }).addTo(mylayer);
     pts.push([s.lat, s.lng]);
   });
@@ -938,20 +913,17 @@ async function renderList() {
   setMyTab(mytab);
   const items = spots.map(s => {
     const img = s.photo ? URL.createObjectURL(s.photo) : ""; if (img) urls.push(img);
-    const aus = clipsOf(s).map(c => { const u = URL.createObjectURL(c.blob); urls.push(u); return u; });
+    const aus = [];
     const time = new Date(s.ts).toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" });
     return { s, img, aus, time };
   });
   drawMyMap(items);
   if (!spots.length) { box.innerHTML = '<p class="empty">まだ記録はありません</p>'; return; }
   box.innerHTML = items.map(({ s, img, aus, time }, i) => {
-    const map = s.lat != null ? `<a href="https://www.openstreetmap.org/?mlat=${s.lat}&mlon=${s.lng}#map=19/${s.lat}/${s.lng}" target="_blank" rel="noopener">地図で見る</a>` : '<span class="sub" style="font-size:13px">位置なし</span>';
     return `<article class="card">${img ? `<img src="${img}" alt="">` : ""}<div class="body">
       <div class="meta"><span>${i + 1}つめの石</span><span>${time}</span>${SHARE && !s.synced ? '<span class="tag">まだ送れていません</span>' : ""}</div>
-      <p class="q">きっかけ：${esc(s.question)}</p>
       <p class="t hand">${s.text ? esc(s.text) : '<span class="sub">（言葉なし）</span>'}</p>
-      ${aus.map(u => `<audio controls src="${u}"></audio>`).join("")}
-      <div class="acts">${map}<button class="link" data-del="${esc(s.id)}">消す</button></div></div></article>`;
+      <div class="acts"><span></span><button class="link" data-del="${esc(s.id)}">消す</button></div></div></article>`;
   }).join("");
   box.querySelectorAll("[data-del]").forEach(b => b.onclick = async () => {
     if (await ask("この記録を消しますか？みんなの記録からも消えます。元には戻せません。")) {
@@ -1201,7 +1173,7 @@ function updateMe() {
 }
 
 /* ---------- スポットの詳細（重なった記録） ---------- */
-function audiosHTML(r) { return audioPaths(r).map(p => `<audio controls preload="none" src="${pubURL(p)}"></audio>`).join(""); }
+function audiosHTML(r) { return ""; }   // 音声は保存するが、画面では再生しない
 const KIND = { talk: "ひとこと", revisit: "重ね", walk: "記録" };
 function layerHTML(r) {
   return `<div class="layer">
@@ -1273,7 +1245,6 @@ $("dtalkadd").onclick = async () => {
 };
 $("drevisit").onclick = () => {
   const sp = rows.find(r => r.id === openId); if (!sp) return;
-  try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); actx.resume(); } catch (e) {}
   pendingParent = { id: sp.id, cat: sp.cat };
   $("detail").hidden = true; openId = null;
   if (nativeCam) { $("cam").value = ""; $("cam").click(); return; }
