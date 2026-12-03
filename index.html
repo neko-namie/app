@@ -68,12 +68,35 @@ label{display:block;font-size:15px;color:var(--sub);margin:0 0 6px}
 #still .msg.fade{opacity:0}
 #still .breath{position:absolute;width:46vmin;height:46vmin;border-radius:50%;border:1px solid rgba(233,230,221,.35);
   animation:breath 8s ease-in-out infinite}
-#still .ring{position:absolute;bottom:calc(env(safe-area-inset-bottom) + 40px);width:46px;height:46px}
-#still .esc{position:absolute;top:0;right:0;width:72px;height:72px}
+#still .ring{position:absolute;bottom:calc(env(safe-area-inset-bottom) + 96px);width:46px;height:46px}
+#still .topic{position:absolute;left:10%;right:10%;top:50%;transform:translateY(-50%);font-size:22px;line-height:1.7;text-align:center;
+  opacity:0;transition:opacity 1.4s ease;word-break:auto-phrase;margin:0}
+#still .topic.on{opacity:1}
+#still .skip{position:absolute;right:max(16px,env(safe-area-inset-right));bottom:calc(env(safe-area-inset-bottom) + 24px);
+  background:rgba(233,230,221,.12);color:rgba(233,230,221,.8);border:1px solid rgba(233,230,221,.25);border-radius:999px;
+  font:inherit;font-size:14px;min-height:40px;padding:0 16px;cursor:pointer}
+/* カメラ */
+#camera{background:#000;color:#fff;padding:0;position:relative;overflow:hidden}
+#camera canvas,#camera video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#camera video{opacity:0;pointer-events:none}
+#camera .camtop{position:absolute;left:0;right:0;top:0;padding:calc(env(safe-area-inset-top) + 14px) 16px 14px;display:flex;justify-content:space-between;align-items:center;gap:10px;
+  background:linear-gradient(rgba(0,0,0,.55),transparent)}
+#camera .mode{display:flex;background:rgba(0,0,0,.45);border-radius:999px;padding:3px}
+#camera .mode button{border:0;background:transparent;color:#ddd;font:inherit;font-size:14px;font-weight:700;min-height:38px;padding:0 14px;border-radius:999px;cursor:pointer}
+#camera .mode button[aria-pressed=true]{background:var(--sun);color:var(--sunInk)}
+#camera .camclose{background:rgba(0,0,0,.45);border:0;color:#fff;font:inherit;font-size:14px;min-height:38px;padding:0 14px;border-radius:999px;cursor:pointer}
+#camera .catlabel{position:absolute;left:16px;top:calc(env(safe-area-inset-top) + 70px);font-size:12px;line-height:1.5;color:rgba(255,255,255,.85);
+  background:rgba(0,0,0,.4);padding:6px 10px;border-radius:10px;max-width:70%}
+#camera .cambottom{position:absolute;left:0;right:0;bottom:0;padding:20px 16px calc(env(safe-area-inset-bottom) + 26px);display:flex;flex-direction:column;align-items:center;gap:12px;
+  background:linear-gradient(transparent,rgba(0,0,0,.6))}
+#camera .hint{font-size:14px;color:rgba(255,255,255,.85)}
+#camera .shutter{width:78px;height:78px;border-radius:50%;border:4px solid #fff;background:rgba(255,255,255,.25);cursor:pointer;padding:0}
+#camera .shutter:active{background:rgba(255,255,255,.6)}
 @keyframes breath{0%,100%{transform:scale(.78);opacity:.25}50%{transform:scale(1);opacity:.6}}
 @media (prefers-reduced-motion:reduce){#still .breath{animation:none;opacity:.4}}
 
 /* ask */
+.flowed{font-size:13px;color:var(--sub);margin:10px 0 0}
 .thumb{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:18px;background:var(--line);display:block}
 .qlabel{font-size:14px;color:var(--sub);margin-top:18px}
 .topics{list-style:none;padding:0;margin:8px 0 6px}
@@ -198,15 +221,32 @@ audio{width:100%;margin-top:6px}
     <circle id="ringarc" cx="23" cy="23" r="20" fill="none" stroke="rgba(233,230,221,.55)" stroke-width="2"
       stroke-dasharray="125.66" stroke-dashoffset="125.66" transform="rotate(-90 23 23)" stroke-linecap="round"/>
   </svg>
-  <div class="esc" id="esc" aria-hidden="true"></div>
+  <p class="topic" id="stilltopic"></p>
+  <button class="skip" id="skip">スキップして話す →</button>
+</section>
+
+<!-- カメラ -->
+<section class="screen" id="camera">
+  <video id="camvideo" playsinline muted autoplay></video>
+  <canvas id="camcanvas"></canvas>
+  <div class="camtop">
+    <div class="mode" role="group" aria-label="見え方">
+      <button id="modecat" aria-pressed="true">猫の目</button>
+      <button id="modehuman" aria-pressed="false">人の目</button>
+    </div>
+    <button class="camclose" id="camclose">やめる</button>
+  </div>
+  <p class="catlabel" id="catlabel">猫の見え方を再現してみました：赤と緑が見分けにくい・細かいところはぼんやり・暗いところは明るめ</p>
+  <div class="cambottom">
+    <p class="hint">しゃがんで、低いところから</p>
+    <button class="shutter" id="shutter" aria-label="撮る"></button>
+  </div>
 </section>
 
 <!-- 問い -->
 <section class="screen" id="ask">
   <img class="thumb" id="askimg" alt="撮った写真">
-  <p class="qlabel">話すきっかけに（どれでも、ほかのことでも）</p>
-  <ul class="topics" id="question"></ul>
-  <button class="link" id="reroll" style="padding-left:0">ほかの話題</button>
+  <p class="flowed" id="flowed"></p>
   <div class="micwrap" id="micwrap">
     <button class="mic" id="mic" aria-label="話す">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
@@ -278,7 +318,7 @@ const CONFIG = {
   bucket: "neko"
 };
 const SHARE = !!(CONFIG.url && CONFIG.key);
-const VERSION = "0.4";
+const VERSION = "0.5";
 const HOME = [37.4946, 141.0003];         // 地図の初期位置（浪江町中心部）
 
 const QUESTIONS = [
@@ -381,13 +421,131 @@ let draft = null, actx = null;
 $("crouch").onclick = () => {
   // 終わりの合図の音のため、押した瞬間に音の準備をしておく
   try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); actx.resume(); } catch (e) {}
-  $("cam").value = ""; $("cam").click();
+  openCamera();
 };
+const newDraft = () => ({ id: DEVICE + "-" + Date.now(), synced: false, ts: Date.now(), cat: ls.get("cat") || "", photo: null, raw: null, catview: false, audios: [], text: "", transcript: "", question: "", lat: null, lng: null, acc: null });
+// カメラが使えないとき：スマホ標準のカメラで撮って、あとから猫の目に加工
 $("cam").onchange = async () => {
   const f = $("cam").files && $("cam").files[0]; if (!f) return;
-  draft = { id: DEVICE + "-" + Date.now(), synced: false, ts: Date.now(), cat: ls.get("cat") || "", photo: null, audios: [], text: "", transcript: "", question: "", lat: null, lng: null, acc: null };
-  try { draft.photo = await shrink(f, 1600); } catch (e) { draft.photo = f; }
+  draft = newDraft();
+  try {
+    const img = await loadImage(f);
+    draft.raw = await plainBlob(img, img.naturalWidth, img.naturalHeight);
+    if (catMode) { draft.photo = await renderBlob(img, img.naturalWidth, img.naturalHeight); draft.catview = true; }
+    else { draft.photo = draft.raw; draft.raw = null; }
+  } catch (e) { try { draft.photo = await shrink(f, 1600); } catch (e2) { draft.photo = f; } }
   locate(draft);
+  startStill();
+};
+
+/* ---------- 猫の目カメラ（WebGL） ---------- */
+let catMode = ls.get("catmode") !== "0";
+const VS = "attribute vec2 p;varying vec2 uv;void main(){uv=p*.5+.5;gl_Position=vec4(p,0.,1.);}";
+const FS = `precision mediump float;
+uniform sampler2D tex;uniform vec2 res;uniform float cat;varying vec2 uv;
+vec3 catColor(vec3 c){
+  vec3 d=vec3(dot(c,vec3(.625,.375,0.)),dot(c,vec3(.7,.3,0.)),dot(c,vec3(0.,.3,.7)));
+  float l=dot(d,vec3(.299,.587,.114));
+  d=mix(vec3(l),d,.8);
+  d=pow(max(d,0.),vec3(.78));
+  return mix(vec3(.5),d,.86);
+}
+void main(){
+  if(cat<.5){gl_FragColor=texture2D(tex,uv);return;}
+  vec2 q=uv-.5;
+  float per=smoothstep(.12,.75,length(q*vec2(res.x/res.y,1.)*vec2(.8,1.7)));
+  float r=.0035+.013*per;
+  vec2 k=vec2(r*res.y/res.x,r);
+  vec3 a=texture2D(tex,uv).rgb*2.;
+  for(int i=0;i<6;i++){float t=float(i)*1.0472;vec2 o=vec2(cos(t),sin(t));
+    a+=texture2D(tex,uv+o*k*.5).rgb;a+=texture2D(tex,uv+vec2(o.y,-o.x)*k).rgb*.8;}
+  a/=2.+6.+6.*.8;
+  vec3 c=catColor(a);
+  c*=1.-.28*per*per;
+  gl_FragColor=vec4(c,1.);
+}`;
+function makeRenderer(canvas) {
+  const gl = canvas.getContext("webgl", { preserveDrawingBuffer: true, premultipliedAlpha: false });
+  if (!gl) return null;
+  const sh = (t, src) => { const x = gl.createShader(t); gl.shaderSource(x, src); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(x)); return x; };
+  const pr = gl.createProgram();
+  gl.attachShader(pr, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(pr); gl.useProgram(pr);
+  const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+  const loc = gl.getAttribLocation(pr, "p"); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+  const tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex);
+  [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T].forEach(w => gl.texParameteri(gl.TEXTURE_2D, w, gl.CLAMP_TO_EDGE));
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+  const uRes = gl.getUniformLocation(pr, "res"), uCat = gl.getUniformLocation(pr, "cat");
+  return (src, w, h, isCat) => {
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    gl.viewport(0, 0, w, h);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, src);
+    gl.uniform2f(uRes, w, h); gl.uniform1f(uCat, isCat ? 1 : 0);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  };
+}
+const fit = (w, h, max) => { const k = Math.min(1, max / Math.max(w, h)); return [Math.round(w * k), Math.round(h * k)]; };
+let capCanvas = null, capRender = null;
+function renderBlob(src, w, h) {
+  const [W, H] = fit(w, h, 1600);
+  if (!capCanvas) { capCanvas = document.createElement("canvas"); capRender = makeRenderer(capCanvas); }
+  if (!capRender) return plainBlob(src, w, h);
+  capRender(src, W, H, true);
+  return new Promise((res, rej) => capCanvas.toBlob(b => b ? res(b) : rej(new Error("toBlob")), "image/jpeg", 0.88));
+}
+function plainBlob(src, w, h) {
+  const [W, H] = fit(w, h, 1600);
+  const c = document.createElement("canvas"); c.width = W; c.height = H; c.getContext("2d").drawImage(src, 0, 0, W, H);
+  return new Promise((res, rej) => c.toBlob(b => b ? res(b) : rej(new Error("toBlob")), "image/jpeg", 0.88));
+}
+const loadImage = f => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(f); });
+
+let camStream = null, camRender = null, camRAF = 0;
+function setMode(c) {
+  catMode = c; ls.set("catmode", c ? "1" : "0");
+  $("modecat").setAttribute("aria-pressed", c); $("modehuman").setAttribute("aria-pressed", !c);
+  $("catlabel").hidden = !c;
+}
+$("modecat").onclick = () => setMode(true);
+$("modehuman").onclick = () => setMode(false);
+async function openCamera() {
+  if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) { $("cam").value = ""; $("cam").click(); return; }
+  setMode(catMode);
+  try {
+    camStream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1440 } } });
+  } catch (e) { $("cam").value = ""; $("cam").click(); return; }
+  const v = $("camvideo"); v.srcObject = camStream;
+  try { await v.play(); } catch (e) {}
+  if (!camRender) { try { camRender = makeRenderer($("camcanvas")); } catch (e) { camRender = null; } }
+  show("camera");
+  const loop = () => {
+    if (current !== "camera") return;
+    if (v.videoWidth && camRender) { const [w, h] = fit(v.videoWidth, v.videoHeight, 900); camRender(v, w, h, catMode); }
+    camRAF = requestAnimationFrame(loop);
+  };
+  if (!camRender) { v.style.opacity = 1; $("catlabel").hidden = true; $("modecat").parentElement.hidden = true; }
+  loop();
+}
+function closeCamera() {
+  cancelAnimationFrame(camRAF);
+  if (camStream) camStream.getTracks().forEach(t => t.stop()); camStream = null;
+}
+$("camclose").onclick = () => { closeCamera(); show("walk"); };
+$("shutter").onclick = async () => {
+  const v = $("camvideo"); if (!v.videoWidth) return;
+  draft = newDraft();
+  // その瞬間の映像を写し取ってから、加工は1分間の裏で進める
+  const [W, H] = fit(v.videoWidth, v.videoHeight, 1600);
+  const snap = document.createElement("canvas"); snap.width = W; snap.height = H; snap.getContext("2d").drawImage(v, 0, 0, W, H);
+  const useCat = catMode && !!camRender, d = draft;
+  closeCamera();
+  locate(d);
+  d.photoReady = (async () => {
+    d.raw = await plainBlob(snap, W, H);
+    if (useCat) { d.photo = await renderBlob(snap, W, H); d.catview = true; } else { d.photo = d.raw; d.raw = null; }
+  })().catch(() => {});
   startStill();
 };
 function shrink(file, max) {
@@ -410,15 +568,34 @@ function locate(d) {
 }
 
 /* ---------- 1分間 ---------- */
-let wake = null, stillTimer = null;
+let wake = null, stillTimer = null, topicTimers = [], stillDone = false;
+function flowTopics() {
+  const el = $("stilltopic"); el.classList.remove("on"); el.textContent = "";
+  topicTimers.forEach(clearTimeout); topicTimers = [];
+  const pool = QUESTIONS.slice().sort(() => Math.random() - .5);
+  const start = Math.min(6, STILL_SEC * .1), slot = STILL_SEC >= 30 ? 9 : Math.max(1.5, (STILL_SEC - start) / 2);
+  const shown = [];
+  for (let k = 0; start + k * slot + slot * .6 < STILL_SEC && k < pool.length; k++) {
+    const t = (start + k * slot) * 1000, q = pool[k];
+    topicTimers.push(setTimeout(() => { el.textContent = q; el.classList.add("on"); shown.push(q); draft.question = shown.join("／"); }, t));
+    topicTimers.push(setTimeout(() => el.classList.remove("on"), t + slot * 1000 - 1600));
+  }
+}
+$("skip").onclick = () => endStill();
 async function startStill() {
-  const url = URL.createObjectURL(draft.photo);
-  $("stillbg").style.backgroundImage = `url("${url}")`;
-  $("askimg").src = url;
+  stillDone = false;
+  $("stillbg").style.backgroundImage = ""; $("askimg").removeAttribute("src");
+  const d = draft;
+  Promise.resolve(d.photoReady).then(() => {
+    if (!d.photo) return;
+    const url = URL.createObjectURL(d.photo);
+    $("stillbg").style.backgroundImage = `url("${url}")`; $("askimg").src = url;
+  });
   $("stillmsg").classList.remove("fade");
   show("still");
-  try { wake = await navigator.wakeLock.request("screen"); } catch (e) {}
-  setTimeout(() => $("stillmsg").classList.add("fade"), 5000);
+  try { navigator.wakeLock.request("screen").then(w => { wake = w; }, () => {}); } catch (e) {}
+  setTimeout(() => $("stillmsg").classList.add("fade"), Math.min(5000, STILL_SEC * 80));
+  flowTopics();
   const t0 = Date.now(), arc = $("ringarc");
   clearInterval(stillTimer);
   stillTimer = setInterval(() => {
@@ -428,10 +605,10 @@ async function startStill() {
   }, 250);
 }
 function endStill() {
-  clearInterval(stillTimer);
+  if (stillDone || !draft) return; stillDone = true;
+  clearInterval(stillTimer); topicTimers.forEach(clearTimeout); topicTimers = [];
   chime(); try { navigator.vibrate && navigator.vibrate([180, 120, 180]); } catch (e) {}
   try { wake && wake.release(); } catch (e) {} wake = null;
-  draft.question = pickQuestion();
   resetAsk(); show("ask");
 }
 function chime() {
@@ -446,31 +623,16 @@ function chime() {
     });
   } catch (e) {}
 }
-// スタッフ用：右上の角を2秒長押しで1分をとばす
-(() => {
-  let h = null; const e = $("esc");
-  e.addEventListener("pointerdown", () => { h = setTimeout(endStill, 2000); });
-  ["pointerup", "pointerleave", "pointercancel"].forEach(t => e.addEventListener(t, () => clearTimeout(h)));
-})();
 
 /* ---------- 問いと声 ---------- */
-let lastQ = -1;
-function pickQuestion() {
-  // 3つの話題をランダムに（直前と同じ組み合わせは避ける）
-  const pool = QUESTIONS.slice(); const out = [];
-  while (out.length < 3 && pool.length) out.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
-  const key = out.join("／"); if (key === lastQ && QUESTIONS.length > 3) return pickQuestion();
-  lastQ = key; return key;
-}
-function renderTopics() { $("question").innerHTML = draft.question.split("／").map(t => `<li>${esc(t)}</li>`).join(""); }
-$("reroll").onclick = () => { draft.question = pickQuestion(); renderTopics(); };
+
 
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 const canRecord = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder);
 let rec = null, stream = null, chunks = [], recog = null, recording = false, finalText = "", recT0 = 0, recTimer = null;
 
 function resetAsk() {
-  renderTopics();
+  $("flowed").textContent = draft.question ? "流れた話題：" + draft.question : "";
   $("words").value = ""; $("live").innerHTML = ""; $("live").classList.remove("on");
   $("clips").innerHTML = "";
   $("wordslabel").textContent = "書いて残すこともできます";
@@ -543,6 +705,7 @@ $("save").onclick = async () => {
   if (recording) stopRec();
   await new Promise(r => setTimeout(r, recording ? 900 : 50));
   draft.text = $("words").value.trim();
+  if (draft.photoReady) { await draft.photoReady; delete draft.photoReady; }
   try { await putSpot(draft); toast("石をひとつ、積みました"); }
   catch (e) { toast("保存できませんでした"); return; }
   draft = null; show("walk"); syncNow();
@@ -625,7 +788,7 @@ $("export").onclick = async () => {
   const out = [];
   for (const s of spots) {
     const audios = []; for (const c of clipsOf(s)) audios.push(await toDataURL(c.blob));
-    out.push({ ...s, photo: s.photo ? await toDataURL(s.photo) : null, audio: undefined, audios, time: new Date(s.ts).toISOString() });
+    out.push({ ...s, raw: s.raw ? await toDataURL(s.raw) : null, photo: s.photo ? await toDataURL(s.photo) : null, audio: undefined, audios, time: new Date(s.ts).toISOString() });
   }
   const blob = new Blob([JSON.stringify({ cat: ls.get("cat"), exported: new Date().toISOString(), spots: out }, null, 1)], { type: "application/json" });
   const a = document.createElement("a"); a.href = URL.createObjectURL(blob);
@@ -673,6 +836,7 @@ async function syncNow() {
       try {
         const photoPath = s.photo ? `${s.id}.jpg` : null;
         if (photoPath) await upFile(photoPath, s.photo);
+        if (s.raw) await upFile(`${s.id}-raw.jpg`, s.raw);
         const paths = [];
         for (const [i, c] of clipsOf(s).entries()) { const p = `${s.id}-${i + 1}.${audioExt(c.type || "")}`; await upFile(p, c.blob); paths.push(p); }
         const audioPath = paths.length ? paths.join(",") : null;
