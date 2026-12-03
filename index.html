@@ -204,6 +204,10 @@ audio{width:100%;margin-top:6px}
   #allcards>*+*{margin-top:0}
   .dphoto{max-height:30dvh}
   .staffmode .dphoto{display:none}
+  .allmain{position:relative}
+  .photopop{position:absolute;left:14px;right:14px;top:70px;z-index:1500;background:var(--paper);border-radius:18px;padding:10px;box-shadow:0 18px 50px rgba(20,24,23,.35)}
+  .photopop img{width:100%;aspect-ratio:3/2;object-fit:cover;border-radius:12px;display:block}
+  .photopop button{position:absolute;top:18px;right:18px;width:40px;height:40px;border-radius:50%;border:0;background:rgba(20,24,23,.6);color:#fff;font-size:22px;line-height:40px;cursor:pointer}
   .dstaff{padding:18px 20px}
   .dstaff textarea{min-height:120px}
   .detail{position:static;inset:auto;z-index:auto;height:calc(100dvh - 200px);border-radius:18px;border:1px solid var(--line);background:var(--paper);margin-top:12px;padding:16px 20px}
@@ -365,6 +369,7 @@ audio{width:100%;margin-top:6px}
   <div class="chips" id="catchips"></div>
   <div class="allwrap">
     <div class="allmain">
+      <div class="photopop" id="photopop" hidden><img id="photopopimg" alt=""><button id="photopopclose" aria-label="写真を閉じる">×</button></div>
       <div class="tabs" role="tablist">
         <button role="tab" id="tabmap" aria-selected="true">地図</button>
         <button role="tab" id="tablist" aria-selected="false">一覧</button>
@@ -407,7 +412,7 @@ const CONFIG = {
   bucket: "neko"
 };
 const SHARE = !!(CONFIG.url && CONFIG.key);
-const VERSION = "0.25";
+const VERSION = "0.26";
 const HOME = [37.49227971796616, 140.98456393696253];   // 地図の初期位置
 
 const QUESTIONS = [
@@ -1181,7 +1186,7 @@ $("resetall").onclick = async () => {
   try {
     await api("POST", "/rest/v1/spots", [{ id: "reset-" + t, device: "staff", ts: t, kind: "reset" }], { Prefer: "return=minimal" });
   } catch (e) { toast("リセットできませんでした（追加のSQLを実行したか確認してください）"); return; }
-  resetAt = t; ls.set("resetAt", String(t)); rows = []; lastSig = ""; openId = null;
+  resetAt = t; ls.set("resetAt", String(t)); rows = []; lastSig = ""; openId = null; $("photopop").hidden = true;
   $("dbody").innerHTML = '<p class="dempty">地図のピンを押すと、ここに表示されます</p>'; $("dlayers").innerHTML = ""; $("dstaff").hidden = true;
   drawAll(); await loadAll(); toast("リセットしました");
 };
@@ -1303,7 +1308,15 @@ function openDetail(id) {
   $("detail").hidden = false;
   if (window.innerWidth < 900) $("detail").scrollTop = 0;
   renderDetail(true);
+  showPhotoPop();
 }
+// スタッフの広い画面：選んだスポットの写真を、左側に大きく出す
+function showPhotoPop() {
+  const sp = rows.find(r => r.id === openId);
+  if (!STAFF || window.innerWidth < 900 || !sp || !sp.photo_path) { $("photopop").hidden = true; return; }
+  $("photopopimg").src = pubURL(sp.photo_path); $("photopop").hidden = false;
+}
+$("photopopclose").onclick = () => { $("photopop").hidden = true; };
 function renderDetail(force) {
   const sp = rows.find(r => r.id === openId);
   if (!sp) { $("dbody").innerHTML = '<p class="dempty">地図のピンを押すと、ここに表示されます</p>'; $("dlayers").innerHTML = ""; $("dstaff").hidden = true; $("drevisit").hidden = true; return; }
