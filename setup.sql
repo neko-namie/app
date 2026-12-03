@@ -17,7 +17,6 @@ create table if not exists public.spots (
   route       integer,
   parent_id   text,                    -- 重ねた先のスポットのid（空ならスポット本体）
   kind        text,                    -- walk / talk / revisit
-  phase       integer,                 -- 記録したフェーズ
   picked      boolean default false,   -- おすすめの★
   title       text,                    -- スポットのタイトル
   created_at  timestamptz default now()
@@ -48,28 +47,10 @@ create policy "neko upload" on storage.objects for insert to anon with check (bu
 create policy "neko update" on storage.objects for update to anon using (bucket_id = 'neko');
 create policy "neko read"   on storage.objects for select to anon using (bucket_id = 'neko');
 
--- 今のフェーズを全員に伝えるための表
-create table if not exists public.settings (
-  key        text primary key,
-  value      text,
-  updated_at timestamptz default now()
-);
-grant select, insert, update on public.settings to anon;
-alter table public.settings enable row level security;
-drop policy if exists "settings read"   on public.settings;
-drop policy if exists "settings insert" on public.settings;
-drop policy if exists "settings update" on public.settings;
-create policy "settings read"   on public.settings for select to anon using (true);
-create policy "settings insert" on public.settings for insert to anon with check (true);
-create policy "settings update" on public.settings for update to anon using (true) with check (true);
-insert into public.settings (key, value) values ('phase', '1') on conflict (key) do nothing;
-
 
 -- ===== ワークショップが終わったら =====
--- 下の6行を実行すると、閲覧だけできて書き込みはできなくなります。
+-- 下の4行を実行すると、閲覧だけできて書き込みはできなくなります。
 -- drop policy "spots insert" on public.spots;
 -- drop policy "spots update" on public.spots;
 -- drop policy "spots delete" on public.spots;
 -- drop policy "neko upload"  on storage.objects;
--- drop policy "settings insert" on public.settings;
--- drop policy "settings update" on public.settings;

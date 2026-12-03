@@ -132,10 +132,8 @@ audio{width:100%;margin-top:6px}
 .tag{display:inline-block;font-size:12px;padding:1px 8px;border-radius:999px;background:var(--line);color:var(--sub)}
 .tag.ok{background:#e3ecdf;color:#3f5b37}
 .tag.pick{background:var(--sun);color:var(--sunInk);font-weight:700}
-.phasemsg{text-align:center;font-size:20px;font-weight:700;margin:0 0 14px;min-height:0}
-.phasemsg:empty{display:none}
 .walkbtns{display:flex;flex-direction:column;gap:12px}
-#toall3{min-height:64px;font-size:19px;border-radius:20px}
+
 
 /* みんなの記録 */
 #all{padding-left:0;padding-right:0}
@@ -156,10 +154,6 @@ audio{width:100%;margin-top:6px}
   font:700 13px/22px sans-serif;font-style:normal;text-align:center;box-shadow:0 1px 4px rgba(0,0,0,.3)}
 .me{width:16px;height:16px;border-radius:50%;background:#2f7de1;border:3px solid #fff;box-shadow:0 0 0 6px rgba(47,125,225,.25)}
 /* みんなの記録：絞り込み・詳細 */
-.phasebar{display:flex;align-items:center;gap:8px;padding:10px 22px 0;flex-wrap:wrap}
-.phasebar span{font-size:14px;color:var(--sub);font-weight:700}
-.phasebar button{min-height:40px;padding:0 14px;border-radius:999px;border:1.5px solid var(--line);background:transparent;font:inherit;font-size:14px;font-weight:700;color:var(--sub);cursor:pointer}
-.phasebar button[aria-pressed=true]{background:var(--sun);border-color:var(--sun);color:var(--sunInk)}
 .chips{display:flex;gap:6px;overflow-x:auto;padding:12px 22px 0;scrollbar-width:none}
 .chips::-webkit-scrollbar{display:none}
 .chips button{flex:none;min-height:38px;padding:0 14px;border-radius:999px;border:1.5px solid var(--line);background:var(--paper);font:inherit;font-size:15px;color:var(--ink);cursor:pointer;white-space:nowrap}
@@ -248,9 +242,7 @@ audio{width:100%;margin-top:6px}
   </div>
   <div class="cairn"><svg id="cairn" viewBox="0 0 300 260" aria-hidden="true"></svg></div>
   <p class="count" id="count"></p>
-  <p class="phasemsg" id="phasemsg"></p>
   <div class="walkbtns">
-  <button class="btn primary wide" id="toall3" hidden>みんなのスポットを見る</button>
   <button class="btn sunbtn crouch" id="crouch">
     <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
     ここで しゃがむ
@@ -339,12 +331,6 @@ audio{width:100%;margin-top:6px}
     <h2 class="hand">みんなの石</h2>
     <button class="link" id="back2" style="padding-right:0">戻る</button>
   </div>
-  <div class="phasebar" id="phasebar" hidden>
-    <span>フェーズ</span>
-    <button data-phase="1" aria-pressed="false">1 歩く</button>
-    <button data-phase="2" aria-pressed="false">2 語り合う</button>
-    <button data-phase="3" aria-pressed="false">3 重ねに行く</button>
-  </div>
   <div class="chips" id="catchips"></div>
   <div class="allwrap">
     <div class="allmain">
@@ -388,7 +374,7 @@ const CONFIG = {
   bucket: "neko"
 };
 const SHARE = !!(CONFIG.url && CONFIG.key);
-const VERSION = "0.18";
+const VERSION = "0.19";
 const HOME = [37.49227971796616, 140.98456393696253];   // 地図の初期位置
 
 const QUESTIONS = [
@@ -403,9 +389,7 @@ const params = new URLSearchParams(location.search);
 document.getElementById("ver").textContent = "v" + VERSION;
 const STILL_SEC = Math.max(3, parseInt(params.get("t") || "60", 10) || 60);
 const STAFF = params.has("staff");
-const PHASE_LOCK = [1, 2, 3].includes(+params.get("phase")) ? +params.get("phase") : 0;   // ?phase=3 で固定（予備）
-let PHASE = PHASE_LOCK || (() => { try { return +(localStorage.getItem("phase") || 1) || 1; } catch (e) { return 1; } })();
-let pendingParent = null;   // フェーズ3：重ねる先のスポット
+let pendingParent = null;   // みんなの記録から「重ねる」ときの、重ねる先のスポット
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 if (STILL_SEC !== 60) { $("testbadge").textContent = "テストモード：" + STILL_SEC + "秒"; $("testbadge").style.display = "block"; }
@@ -449,7 +433,7 @@ let current = "start";
 function show(id) {
   document.querySelectorAll(".screen").forEach(s => s.classList.toggle("on", s.id === id));
   current = id; window.scrollTo(0, 0);
-  if (id === "walk") { if (phaseDirty) applyPhase(); renderWalk(); }
+  if (id === "walk") renderWalk();
   if (id === "list") renderList();
   if (id === "all") openAll();
   if (id !== "all") { const d = $("detail"); if (d && window.innerWidth < 900) d.hidden = true; }
@@ -507,22 +491,12 @@ $("tolist").onclick = () => show("list");
 let draft = null;
 let nativeCam = false;
 $("crouch").onclick = () => {
-  if (nativeCam) { $("cam").value = ""; $("cam").click(); return; }   // 押した瞬間に開く（iPhoneはそうしないと開かない）
   pendingParent = null;
-  if (PHASE === 3) {
-    const near = nearestSpot(30);
-    if (near) {
-      ask(`近くに${near.cat}さんのスポットがあります。このスポットに記録を重ねますか？`, "重ねる", "新しい場所として残す").then(yes => {
-        if (yes) pendingParent = { id: near.id, cat: near.cat };
-        openCamera();
-      });
-      return;
-    }
-  }
+  if (nativeCam) { $("cam").value = ""; $("cam").click(); return; }   // 押した瞬間に開く（iPhoneはそうしないと開かない）
   openCamera();
 };
 const newDraft = () => ({ id: DEVICE + "-" + Date.now(), done: false, synced: false, ts: Date.now(),
-  parent_id: pendingParent ? pendingParent.id : null, kind: pendingParent ? "revisit" : "walk", phase: PHASE, cat: ls.get("cat") || "", photo: null, raw: null, catview: false, audios: [], text: "", transcript: "", question: "", lat: null, lng: null, acc: null });
+  parent_id: pendingParent ? pendingParent.id : null, kind: pendingParent ? "revisit" : "walk", cat: ls.get("cat") || "", photo: null, raw: null, catview: false, audios: [], text: "", transcript: "", question: "", lat: null, lng: null, acc: null });
 // カメラが使えないとき：スマホ標準のカメラで撮って、あとから猫の目に加工
 $("cam").onchange = async () => {
   const f = $("cam").files && $("cam").files[0]; if (!f) return;
@@ -987,12 +961,12 @@ async function syncNow() {
           id: s.id, device: DEVICE, cat: s.cat, ts: s.ts, lat: s.lat, lng: s.lng, acc: s.acc,
           question: s.question, text: s.text, photo_path: photoPath, audio_path: audioPath
         };
-        if (!oldDB) Object.assign(row, { parent_id: s.parent_id || null, kind: s.kind || "walk", phase: s.phase || 1 });
+        if (!oldDB) Object.assign(row, { parent_id: s.parent_id || null, kind: s.kind || "walk" });
         try { await api("POST", "/rest/v1/spots", [row], { Prefer: "resolution=merge-duplicates,return=minimal" }); }
         catch (e) {
           // データベースに新しい項目がまだないときは、それを外して送る
           if (!oldDB && /column|schema cache|PGRST204/i.test(String(e.message))) {
-            oldDB = true; delete row.parent_id; delete row.kind; delete row.phase;
+            oldDB = true; delete row.parent_id; delete row.kind;
             await api("POST", "/rest/v1/spots", [row], { Prefer: "resolution=merge-duplicates,return=minimal" });
           } else throw e;
         }
@@ -1013,54 +987,12 @@ function renderSyncLine() {
 }
 window.addEventListener("online", syncNow);
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden) { syncNow(); fetchPhase(); return; }
+  if (!document.hidden) { syncNow(); return; }
   // 画面を離れたら、カメラと録音は止める（戻ったときに固まらないように）
   if (current === "camera") { closeCamera(); show("walk"); }
   if (recording) stopRec();
 });
 setInterval(syncNow, 30000);
-
-/* ---------- フェーズ ---------- */
-const PHASE_MSG = { 1: "", 2: "STUDIO B-6に戻ってきてください", 3: "みんなのスポットに行ってみよう" };
-let phaseDirty = true, appliedPhase = 0;
-function setPhase(n, fromServer) {
-  if (PHASE_LOCK) n = PHASE_LOCK;
-  if (![1, 2, 3].includes(n)) return;
-  if (n !== PHASE) { PHASE = n; phaseDirty = true; }
-  ls.set("phase", String(PHASE));
-  // 記録の途中なら、終わってから画面を切り替える
-  if (["camera", "still", "ask"].includes(current)) return;
-  applyPhase();
-}
-function applyPhase() {
-  phaseDirty = false;
-  const changed = appliedPhase && appliedPhase !== PHASE;
-  appliedPhase = PHASE;
-  $("phasemsg").textContent = PHASE_MSG[PHASE];
-  $("crouch").hidden = PHASE === 2;
-  $("toall3").hidden = PHASE !== 3;
-  $("toall").hidden = PHASE === 1 && !STAFF;   // フェーズ1では、みんなの記録は見せない
-  document.querySelectorAll("#phasebar [data-phase]").forEach(b => b.setAttribute("aria-pressed", +b.dataset.phase === PHASE));
-  if (current === "all" && PHASE === 1 && !STAFF) show("walk");
-  if (openId) renderDetail(true);
-  if (changed && !STAFF && PHASE_MSG[PHASE]) toast(PHASE_MSG[PHASE]);   // 音や振動はなし
-}
-async function fetchPhase() {
-  if (!SHARE || PHASE_LOCK) { setPhase(PHASE); return; }
-  try {
-    const r = await api("GET", "/rest/v1/settings?key=eq.phase&select=value");
-    if (r && r[0]) setPhase(+r[0].value, true);
-  } catch (e) { /* 電波がない・設定前：今のフェーズのまま */ }
-}
-setInterval(fetchPhase, 15000);
-document.querySelectorAll("#phasebar [data-phase]").forEach(b => b.onclick = async () => {
-  const n = +b.dataset.phase; if (n === PHASE) return;
-  if (!(await ask(`フェーズ${n}に切り替えますか？参加者全員の画面が変わります。`, "切り替える"))) return;
-  try {
-    await api("POST", "/rest/v1/settings", [{ key: "phase", value: String(n), updated_at: new Date().toISOString() }], { Prefer: "resolution=merge-duplicates,return=minimal" });
-    setPhase(n); toast(`フェーズ${n}にしました`);
-  } catch (e) { toast("切り替えられませんでした（追加のSQLを実行したか確認してください）"); }
-});
 
 /* ---------- みんなの記録 ---------- */
 let map = null, layer = null, meMarker = null, rows = [], allTimer = null, tab = "map", lastSig = "", selCat = "", openId = null, openSig = "", fitKey = null;
@@ -1082,9 +1014,9 @@ function nearestSpot(maxM) {
   return bd <= maxM ? best : null;
 }
 $("toall").onclick = () => show("all");
-$("toall3").onclick = () => show("all");
 $("back2").onclick = () => show("walk");
-$("phasebar").hidden = !STAFF;
+// スタッフはみんなの記録だけを使う（歩く画面には戻らない）
+if (STAFF) $("back2").hidden = true;
 function setTab(t) {
   tab = t;
   $("tabmap").setAttribute("aria-selected", t === "map"); $("tablist").setAttribute("aria-selected", t === "list");
@@ -1194,7 +1126,7 @@ function renderDetail(force) {
   const sp = rows.find(r => r.id === openId);
   if (!sp) { $("dbody").innerHTML = '<p class="dempty">地図のピンを押すと、ここに表示されます</p>'; $("dlayers").innerHTML = ""; $("dstaff").hidden = true; $("drevisit").hidden = true; return; }
   const ls_ = layersOf(sp.id);
-  const sig = JSON.stringify([sp, ls_, PHASE]);
+  const sig = JSON.stringify([sp, ls_]);
   if (!force && sig === openSig) return;   // 変化がなければ描き直さない（再生を止めない）
   openSig = sig;
   $("dbody").innerHTML = `
@@ -1214,7 +1146,7 @@ function renderDetail(force) {
     $("dpick").textContent = sp.picked ? "★ おすすめから外す" : "★ おすすめにする";
     if (document.activeElement !== $("dtitle")) $("dtitle").value = sp.title || "";
   }
-  $("drevisit").hidden = !(PHASE === 3 && SHARE);
+  $("drevisit").hidden = STAFF || !SHARE;   // 参加者はいつでも重ねられる
 }
 $("dclose").onclick = () => { $("detail").hidden = true; openId = null; };
 async function patchSpot(id, data) {
@@ -1237,7 +1169,7 @@ $("dtalkadd").onclick = async () => {
   talking = true; $("dtalkadd").disabled = true;
   try {
     await api("POST", "/rest/v1/spots", [{ id: "talk-" + Date.now() + "-" + Math.random().toString(36).slice(2, 6), device: "staff",
-      cat: who || "だれか", ts: Date.now(), text, parent_id: sp.id, kind: "talk", phase: PHASE }], { Prefer: "return=minimal" });
+      cat: who || "だれか", ts: Date.now(), text, parent_id: sp.id, kind: "talk" }], { Prefer: "return=minimal" });
     $("dtalk").value = ""; toast("ひとことを重ねました");
     lastSig = ""; await loadAll(); renderDetail(true);
   } catch (e) { toast("重ねられませんでした（追加のSQLを実行したか確認してください）"); }
@@ -1250,8 +1182,8 @@ $("drevisit").onclick = () => {
   if (nativeCam) { $("cam").value = ""; $("cam").click(); return; }
   openCamera();
 };
-// フェーズ2・3では、みんなの記録を裏で読み込んでおく（近くのスポットの提案と、圏外で見るため）
-setInterval(() => { if (PHASE >= 2 && current !== "all" && !document.hidden) loadAll(); }, 60000);
+// みんなの記録を裏で読み込んでおく（圏外でも見られるように）
+setInterval(() => { if (current !== "all" && !document.hidden && !STAFF) loadAll(); }, 60000);
 
 /* ---------- 起動 ---------- */
 // LINEなどのアプリ内ブラウザでは注意を出す
@@ -1263,7 +1195,7 @@ try {
   window.addEventListener("popstate", () => {
     history.pushState({ neko: 1 }, "");
     if (current === "camera") { closeCamera(); show("walk"); }
-    else if (current === "list" || current === "all") show("walk");
+    else if (current === "list" || (current === "all" && !STAFF)) show("walk");
     // 1分間・話す画面・はじまり・歩く画面では何もしない
   });
 } catch (e) {}
@@ -1304,9 +1236,9 @@ async function resetDevice() {
     history.replaceState({ neko: 1 }, "", u.pathname + u.search);
     if (done) { $("catname").value = ""; checkName(); show("start"); toast("リセットしました"); syncNow(); return; }
   }
+  if (STAFF) { show("all"); return; }   // スタッフは最初からみんなの記録
   if (ls.get("start") && ls.get("cat")) { startWatch(); show("walk"); } else show("start");
-  applyPhase(); fetchPhase(); syncNow();
-  if (PHASE >= 2) loadAll();
+  syncNow(); loadAll();
 })();
 // 圏外でもアプリを開けるよう、アプリ本体をスマホに保存しておく
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
