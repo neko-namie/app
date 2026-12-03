@@ -263,10 +263,6 @@ audio{width:100%;margin-top:6px}
   </div>
   <div id="mymapview"><div id="mymapbox"></div><p class="sub" id="mymapnote" style="margin-top:8px"></p></div>
   <div id="mylistview" hidden><div class="stack" id="cards"></div></div>
-  <div class="stack" style="margin-top:26px">
-    <button class="btn ghost wide" id="export">記録をファイルに書き出す</button>
-    <p class="sub" style="text-align:center">写真・音声・言葉・位置をまとめた1つのファイルになります（スタッフ用）</p>
-  </div>
 </section>
 
 <!-- みんなの記録 -->
@@ -297,7 +293,7 @@ const CONFIG = {
   bucket: "neko"
 };
 const SHARE = !!(CONFIG.url && CONFIG.key);
-const VERSION = "0.12";
+const VERSION = "0.13";
 const HOME = [37.4946, 141.0003];         // 地図の初期位置（浪江町中心部）
 
 const QUESTIONS = [
@@ -755,23 +751,6 @@ async function renderList() {
   });
 }
 $("back").onclick = () => show("walk");
-
-/* ---------- 書き出し（スタッフ用） ---------- */
-const toDataURL = b => new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(b); });
-$("export").onclick = async () => {
-  const spots = await allSpots();
-  if (!spots.length) { toast("まだ記録がありません"); return; }
-  toast("書き出しています…");
-  const out = [];
-  for (const s of spots) {
-    const audios = []; for (const c of clipsOf(s)) audios.push(await toDataURL(c.blob));
-    out.push({ ...s, raw: s.raw ? await toDataURL(s.raw) : null, photo: s.photo ? await toDataURL(s.photo) : null, audio: undefined, audios, time: new Date(s.ts).toISOString() });
-  }
-  const blob = new Blob([JSON.stringify({ cat: ls.get("cat"), exported: new Date().toISOString(), spots: out }, null, 1)], { type: "application/json" });
-  const a = document.createElement("a"); a.href = URL.createObjectURL(blob);
-  a.download = `neko-${(ls.get("cat") || "cat").replace(/[\\/:*?"<>|\s]/g, "_")}-${new Date().toISOString().slice(0, 10)}.json`;
-  document.body.appendChild(a); a.click(); a.remove();
-};
 
 /* ---------- 共有（Supabase） ---------- */
 function hdr(extra) {
