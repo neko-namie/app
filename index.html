@@ -330,6 +330,7 @@ audio{width:100%;margin-top:6px}
   <div class="top">
     <h2 class="hand">みんなの石</h2>
     <button class="link" id="back2" style="padding-right:0">戻る</button>
+    <button class="link" id="resetall" style="padding-right:0" hidden>リセット</button>
   </div>
   <div class="chips" id="catchips"></div>
   <div class="allwrap">
@@ -374,7 +375,7 @@ const CONFIG = {
   bucket: "neko"
 };
 const SHARE = !!(CONFIG.url && CONFIG.key);
-const VERSION = "0.19";
+const VERSION = "0.20";
 const HOME = [37.49227971796616, 140.98456393696253];   // 地図の初期位置
 
 const QUESTIONS = [
@@ -420,6 +421,14 @@ async function persist(d) {
   catch (e) { const i = memQueue.findIndex(x => x.id === d.id); if (i >= 0) memQueue[i] = d; else memQueue.push(d); return false; }
 }
 const delSpot = id => tx("readwrite", s => s.delete(id));
+// スタッフが「リセット」した時刻より前の記録は、画面に出さない（サーバーのデータは残る）
+let resetAt = (() => { try { return +(localStorage.getItem("resetAt") || 0) || 0; } catch (e) { return 0; } })();
+const visibleSpots = async () => (await allSpots()).filter(s => s.ts >= resetAt);
+async function purgeOld() {
+  // リセットより前で、送信済みの記録はスマホからも消す（未送信のものは送ってから消す）
+  let list = []; try { list = (await tx("readonly", st => st.getAll())) || []; } catch (e) { return; }
+  for (const s of list) if (s.ts < resetAt && s.synced) { try { await delSpot(s.id); } catch (e) {} }
+}
 const allSpots = async () => {
   let list = [];
   try { list = (await tx("readonly", s => s.getAll())) || []; } catch (e) {}
@@ -480,7 +489,7 @@ function stoneSVG(n) {
   return out;
 }
 async function renderWalk() {
-  let n = 0; try { n = (await allSpots()).length; } catch (e) {}
+  let n = 0; try { n = (await visibleSpots()).length; } catch (e) {}
   $("cairn").innerHTML = stoneSVG(n);
   $("count").textContent = "";
   renderSyncLine();
@@ -694,8 +703,11 @@ async function startStill() {
   $("stillbg").style.backgroundImage = ""; $("askimg").removeAttribute("src");
   const d = draft;
   Promise.resolve(d.photoReady).then(() => {
-    if (!d.photo) return;
-    const url = URL.createObjectURL(d.photo);
+    let url = "";
+    if (d.photo) url = URL.createObjectURL(d.photo);
+    else if (d.parent_id && pendingParent && pendingParent.photo) url = pubURL(pendingParent.photo);   // 重ねるときは元のスポットの写真
+    if (!url) { $("askimg").hidden = true; return; }
+    $("askimg").hidden = false;
     $("stillbg").style.backgroundImage = `url("${url}")`; $("askimg").src = url;
   });
   show("still");
@@ -882,7 +894,7 @@ function drawMyMap(items) {
 }
 async function renderList() {
   urls.splice(0).forEach(u => URL.revokeObjectURL(u));
-  let spots = []; try { spots = await allSpots(); } catch (e) {}
+  let spots = []; try { spots = await visibleSpots(); } catch (e) {}
   const box = $("cards");
   setMyTab(mytab);
   const items = spots.map(s => {
@@ -977,6 +989,7 @@ async function syncNow() {
     }
   } catch (e) { lastErr = true; }
   syncing = false; renderSyncLine();
+  if (resetAt) purgeOld();
   if (current === "list") renderList();
 }
 function renderSyncLine() {
@@ -996,7 +1009,17 @@ setInterval(syncNow, 30000);
 
 /* ---------- みんなの記録 ---------- */
 let map = null, layer = null, meMarker = null, rows = [], allTimer = null, tab = "map", lastSig = "", selCat = "", openId = null, openSig = "", fitKey = null;
-try { rows = JSON.parse(ls.get("rows") || "[]") || []; } catch (e) { rows = []; }
+try { rows = (JSON.parse(ls.get("rows") || "[]") || []).filter(r => r.kind !== "reset" && r.ts >= resetAt); } catch (e) { rows = []; }
+function applyReset(all) {
+  const t = Math.max(0, ...all.filter(r => r.kind === "reset").map(r => +r.ts || 0));
+  if (t > resetAt) {
+    resetAt = t; ls.set("resetAt", String(t)); purgeOld();
+    if (current === "walk") renderWalk();
+    if (current === "list") renderList();
+    if (openId) { openId = null; if (window.innerWidth < 900) $("detail").hidden = true; }
+  }
+  return all.filter(r => r.kind !== "reset" && r.ts >= resetAt);
+}
 const spotsOf = () => rows.filter(r => !r.parent_id);
 const layersOf = id => rows.filter(r => r.parent_id === id).sort((a, b) => a.ts - b.ts);
 const hhmm = ts => new Date(ts).toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" });
@@ -1016,7 +1039,17 @@ function nearestSpot(maxM) {
 $("toall").onclick = () => show("all");
 $("back2").onclick = () => show("walk");
 // スタッフはみんなの記録だけを使う（歩く画面には戻らない）
-if (STAFF) $("back2").hidden = true;
+if (STAFF) { $("back2").hidden = true; $("resetall").hidden = false; }
+$("resetall").onclick = async () => {
+  if (!(await ask("参加者とスタッフの画面から、これまでの記録をすべて消します（Supabaseのデータは残ります）。リセットしますか？", "リセットする"))) return;
+  const t = Date.now();
+  try {
+    await api("POST", "/rest/v1/spots", [{ id: "reset-" + t, device: "staff", ts: t, kind: "reset" }], { Prefer: "return=minimal" });
+  } catch (e) { toast("リセットできませんでした（追加のSQLを実行したか確認してください）"); return; }
+  resetAt = t; ls.set("resetAt", String(t)); rows = []; lastSig = ""; openId = null;
+  $("dbody").innerHTML = '<p class="dempty">地図のピンを押すと、ここに表示されます</p>'; $("dlayers").innerHTML = ""; $("dstaff").hidden = true;
+  drawAll(); await loadAll(); toast("リセットしました");
+};
 function setTab(t) {
   tab = t;
   $("tabmap").setAttribute("aria-selected", t === "map"); $("tablist").setAttribute("aria-selected", t === "list");
@@ -1045,7 +1078,7 @@ async function loadAll() {
   if (!SHARE) { rows = []; lastSig = ""; drawAll(); return; }
   let offline = false;
   try {
-    rows = await api("GET", "/rest/v1/spots?select=*&order=ts.asc") || [];
+    rows = applyReset(await api("GET", "/rest/v1/spots?select=*&order=ts.asc") || []);
     ls.set("rows", JSON.stringify(rows));
     // 圏外でも見られるよう、スポットの写真を先に読み込んでおく
     for (const r of rows) if (r.photo_path && !prefetched.has(r.photo_path)) { prefetched.add(r.photo_path); fetch(pubURL(r.photo_path), { mode: "cors" }).catch(() => prefetched.delete(r.photo_path)); }
@@ -1175,12 +1208,14 @@ $("dtalkadd").onclick = async () => {
   } catch (e) { toast("重ねられませんでした（追加のSQLを実行したか確認してください）"); }
   finally { talking = false; $("dtalkadd").disabled = false; }
 };
+// 重ねるときは写真を撮らず、そのまま1分間へ（画面にはそのスポットの写真を出す）
 $("drevisit").onclick = () => {
   const sp = rows.find(r => r.id === openId); if (!sp) return;
-  pendingParent = { id: sp.id, cat: sp.cat };
+  pendingParent = { id: sp.id, cat: sp.cat, photo: sp.photo_path || null };
   $("detail").hidden = true; openId = null;
-  if (nativeCam) { $("cam").value = ""; $("cam").click(); return; }
-  openCamera();
+  draft = newDraft();
+  locate(draft); persist(draft);
+  startStill();
 };
 // みんなの記録を裏で読み込んでおく（圏外でも見られるように）
 setInterval(() => { if (current !== "all" && !document.hidden && !STAFF) loadAll(); }, 60000);
