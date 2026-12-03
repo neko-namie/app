@@ -203,7 +203,7 @@ audio{width:100%;margin-top:6px}
   #allcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px;align-items:start;max-height:calc(100dvh - 200px);overflow-y:auto;padding-bottom:12px}
   #allcards>*+*{margin-top:0}
   .dphoto{max-height:30dvh}
-  .staffmode .dphoto{max-height:22dvh}
+  .staffmode .dphoto{display:none}
   .dstaff{padding:18px 20px}
   .dstaff textarea{min-height:120px}
   .detail{position:static;inset:auto;z-index:auto;height:calc(100dvh - 200px);border-radius:18px;border:1px solid var(--line);background:var(--paper);margin-top:12px;padding:16px 20px}
@@ -407,7 +407,7 @@ const CONFIG = {
   bucket: "neko"
 };
 const SHARE = !!(CONFIG.url && CONFIG.key);
-const VERSION = "0.24";
+const VERSION = "0.25";
 const HOME = [37.49227971796616, 140.98456393696253];   // 地図の初期位置
 
 const QUESTIONS = [
