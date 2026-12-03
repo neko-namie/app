@@ -51,14 +51,24 @@ label{display:block;font-size:15px;color:var(--sub);margin:0 0 6px}
 .stack>*+*{margin-top:14px}
 
 /* start */
-#start .hero{flex:1;display:flex;flex-direction:column;justify-content:center;gap:26px}
-#start svg{width:150px;height:auto}
+#start .hero{flex:1;display:flex;flex-direction:column;justify-content:center;gap:22px}
+#start .logo{width:150px;height:auto}
+.picker{display:flex;flex-wrap:wrap;gap:10px}
+.picker button{border:2px solid transparent;background:none;padding:2px;border-radius:999px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px;font:inherit;font-size:12px;color:var(--sub);min-width:48px}
+.picker button svg{width:40px;height:40px;display:block}
+.picker button[aria-pressed=true]{border-color:var(--ink);color:var(--ink);font-weight:700}
+.coatrow{display:flex;align-items:center;gap:16px}
+.coatrow .preview{width:84px;height:54px;flex:none}
 
 /* walk */
 .top{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
 .catname{font-size:22px;font-weight:600}
 .cairn{flex:1;display:flex;align-items:flex-end;justify-content:center;min-height:240px;padding:10px 0}
-.cairn svg{width:min(78vw,300px);height:auto;overflow:visible}
+.cairn svg{width:min(88vw,380px);height:auto;max-height:48dvh;overflow:visible}
+.sw{display:inline-block;width:16px;height:16px;vertical-align:-3px;margin-right:4px}
+.sw svg{width:16px;height:16px;display:block}
+.card .edit{display:flex;flex-direction:column;gap:10px;margin-top:8px}
+.card .edit textarea{min-height:90px}
 .count{text-align:center;color:var(--sub);font-size:15px;margin:4px 0 18px}
 .crouch{width:100%;min-height:84px;font-size:22px;border-radius:24px}
 
@@ -147,7 +157,7 @@ audio{width:100%;margin-top:6px}
 .allinfo{font-size:13px;color:var(--sub);padding:8px 22px 0}
 .pm{width:46px;height:46px;border-radius:50%;border:3px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.35);background:#9a9d97 center/cover;position:relative}
 .leaflet-container .leaflet-tile-container img.leaflet-tile{width:256.5px!important;height:256.5px!important}
-.pm.picked{border-color:var(--sun);box-shadow:0 0 0 3px rgba(242,182,50,.55),0 2px 8px rgba(0,0,0,.35)}
+.pm.picked{box-shadow:0 0 0 4px rgba(242,182,50,.75),0 2px 8px rgba(0,0,0,.35)}
 .pm.dim{opacity:.35}
 .pm b{position:absolute;top:-8px;right:-8px;min-width:22px;height:22px;padding:0 5px;border-radius:11px;background:var(--ink);color:#fff;
   font:700 12px/22px "Zen Kaku Gothic New",sans-serif;text-align:center;box-shadow:0 1px 4px rgba(0,0,0,.3)}
@@ -219,7 +229,7 @@ audio{width:100%;margin-top:6px}
 <section class="screen" id="start">
   <div class="hero">
     <p class="warn" id="inapp" hidden>LINEなどのアプリの中で開いています。カメラやマイクが使えないことがあるので、メニューから「Safariで開く」（Androidは「Chromeで開く」）を選んでください。</p>
-    <svg viewBox="0 0 150 90" aria-hidden="true">
+    <svg class="logo" viewBox="0 0 150 90" aria-hidden="true">
       <ellipse cx="75" cy="80" rx="58" ry="7" fill="#d9d6cd"/>
       <path d="M38 78c0-22 16-36 37-36s37 14 37 36z" fill="#232826"/>
       <path d="M52 50l-6-20 18 12zM98 50l6-20-18 12z" fill="#232826"/>
@@ -233,6 +243,14 @@ audio{width:100%;margin-top:6px}
       <label for="catname">あなたはなんという猫？</label>
       <input type="text" id="catname" placeholder="例：日なた好きのトラ" autocomplete="off" maxlength="30">
     </div>
+    <div>
+      <label>毛の色</label>
+      <div class="picker" id="coatpick"></div>
+    </div>
+    <div>
+      <label>柄</label>
+      <div class="coatrow"><div class="picker" id="patpick"></div><svg class="preview" id="coatprev" viewBox="0 0 84 54" aria-hidden="true"></svg></div>
+    </div>
   </div>
   <button class="btn primary wide" id="go" disabled>歩きはじめる</button>
 </section>
@@ -241,12 +259,12 @@ audio{width:100%;margin-top:6px}
 <section class="screen" id="walk">
   <div class="top">
   </div>
-  <div class="cairn"><svg id="cairn" viewBox="0 0 300 260" aria-hidden="true"></svg></div>
+  <div class="cairn"><svg id="cairn" viewBox="0 0 300 200" preserveAspectRatio="xMidYMax meet" aria-hidden="true"></svg></div>
   <p class="count" id="count"></p>
   <div class="walkbtns">
   <button class="btn sunbtn crouch" id="crouch">
     <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
-    ここで しゃがむ
+    ここで写真を撮る
   </button>
   </div>
   <p class="sync" id="syncline"></p>
@@ -375,7 +393,7 @@ const CONFIG = {
   bucket: "neko"
 };
 const SHARE = !!(CONFIG.url && CONFIG.key);
-const VERSION = "0.21";
+const VERSION = "0.22";
 const HOME = [37.49227971796616, 140.98456393696253];   // 地図の初期位置
 
 const QUESTIONS = [
@@ -456,6 +474,50 @@ function ask(msg, yes, no) {
   });
 }
 
+/* ---------- 猫の色と柄 ---------- */
+const COATS = [
+  { id: "cha", name: "茶", c: "#d4873f", d: "#a35f22" },
+  { id: "kuro", name: "黒", c: "#35322f", d: "#141312" },
+  { id: "shiro", name: "白", c: "#f3efe6", d: "#cdc6b8" },
+  { id: "gray", name: "グレー", c: "#8d9197", d: "#5d6168" },
+  { id: "cream", name: "クリーム", c: "#e8cf9c", d: "#c4a160" },
+  { id: "koge", name: "こげ茶", c: "#7b5537", d: "#4b3220" }
+];
+const PATS = [{ id: "muji", name: "無地" }, { id: "shima", name: "しま" }, { id: "buchi", name: "ぶち" }, { id: "mike", name: "三毛" }];
+let coat = ls.get("coat") || "cha", pat = ls.get("pat") || "shima";
+const coatOf = id => COATS.find(c => c.id === id) || { id: "", c: "#9a9d97", d: "#7e837e" };
+let patSeq = 0;
+// 色と柄から、SVGの塗り（模様）をつくる
+function paint(colorId, patId) {
+  const c = coatOf(colorId), id = "pt" + (++patSeq), light = ["shiro", "cream"].includes(c.id);
+  if (!colorId || patId === "muji" || !patId) return { defs: "", fill: c.c };
+  let body = "";
+  if (patId === "shima") body = `<pattern id="${id}" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(35)"><rect width="12" height="12" fill="${c.c}"/><rect width="4.5" height="12" fill="${c.d}"/></pattern>`;
+  else if (patId === "buchi") { const x = light ? "#35322f" : "#f3efe6"; body = `<pattern id="${id}" width="26" height="22" patternUnits="userSpaceOnUse"><rect width="26" height="22" fill="${c.c}"/><ellipse cx="7" cy="7" rx="6" ry="4.5" fill="${x}"/><ellipse cx="19" cy="16" rx="5.5" ry="4" fill="${x}"/></pattern>`; }
+  else if (patId === "mike") { const a = c.id === "cha" ? "#f3efe6" : "#d4873f", b = c.id === "kuro" ? "#f3efe6" : "#35322f"; body = `<pattern id="${id}" width="28" height="24" patternUnits="userSpaceOnUse"><rect width="28" height="24" fill="${c.c}"/><ellipse cx="8" cy="7" rx="6.5" ry="5" fill="${a}"/><ellipse cx="21" cy="17" rx="6" ry="4.5" fill="${b}"/><ellipse cx="22" cy="4" rx="3" ry="2.5" fill="${b}"/></pattern>`; }
+  return { defs: body, fill: `url(#${id})` };
+}
+function stone(x, y, rx, ry, colorId, patId) {
+  const p = paint(colorId, patId), white = coatOf(colorId).id === "shiro";
+  return { defs: p.defs, svg: `<ellipse cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" rx="${rx.toFixed(1)}" ry="${ry.toFixed(1)}" fill="${p.fill}"${white || !colorId ? ' stroke="#bdb6a8" stroke-width="1"' : ""}/>`
+    + `<ellipse cx="${(x - rx * .25).toFixed(1)}" cy="${(y - ry * .35).toFixed(1)}" rx="${(rx * .5).toFixed(1)}" ry="${(ry * .28).toFixed(1)}" fill="#fff" opacity=".22"/>` };
+}
+function swatch(colorId, patId, size) {
+  const p = paint(colorId, patId), z = size || 16;
+  return `<span class="sw" style="width:${z}px;height:${z}px"><svg viewBox="0 0 16 16" style="width:${z}px;height:${z}px"><defs>${p.defs}</defs><circle cx="8" cy="8" r="7" fill="${p.fill}" stroke="rgba(0,0,0,.25)" stroke-width="1"/></svg></span>`;
+}
+function renderPickers() {
+  $("coatpick").innerHTML = COATS.map(c => { const p = paint(c.id, "muji");
+    return `<button type="button" data-coat="${c.id}" aria-pressed="${c.id === coat}"><svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="17" fill="${p.fill}" stroke="rgba(0,0,0,.2)"/></svg>${c.name}</button>`; }).join("");
+  $("patpick").innerHTML = PATS.map(t => { const p = paint(coat, t.id);
+    return `<button type="button" data-pat="${t.id}" aria-pressed="${t.id === pat}"><svg viewBox="0 0 40 40"><defs>${p.defs}</defs><circle cx="20" cy="20" r="17" fill="${p.fill}" stroke="rgba(0,0,0,.2)"/></svg>${t.name}</button>`; }).join("");
+  const st = stone(42, 30, 34, 19, coat, pat);
+  $("coatprev").innerHTML = `<defs>${st.defs}</defs><ellipse cx="42" cy="48" rx="38" ry="4" fill="#d9d6cd"/>${st.svg}`;
+  $("coatpick").querySelectorAll("[data-coat]").forEach(b => b.onclick = () => { coat = b.dataset.coat; renderPickers(); });
+  $("patpick").querySelectorAll("[data-pat]").forEach(b => b.onclick = () => { pat = b.dataset.pat; renderPickers(); });
+}
+renderPickers();
+
 /* ---------- はじまり ---------- */
 $("catname").value = ls.get("cat") || "";
 const checkName = () => { $("go").disabled = !$("catname").value.trim(); };
@@ -464,32 +526,47 @@ $("catname").addEventListener("keydown", e => { if (e.key === "Enter" && !e.isCo
 $("go").onclick = () => {
   const name = $("catname").value.trim();
   if (!name) { $("catname").focus(); return; }
-  ls.set("cat", name);
+  ls.set("cat", name); ls.set("coat", coat); ls.set("pat", pat);
   if (!ls.get("start")) ls.set("start", String(Date.now()));
   startWatch();   // 最初に位置情報の許可をとっておく
   show("walk");
 };
 
 /* ---------- 歩く ---------- */
-function stoneSVG(n) {
-  // 下から小石を積む。決まった乱数で毎回同じ形に
-  let seed = 7; const rnd = () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
-  let out = '<ellipse cx="150" cy="252" rx="120" ry="7" fill="#d9d6cd"/>';
-  let y = 248, x = 150;
-  const shades = ["#8f938d", "#a6a99f", "#7e837e", "#b3b2a8", "#999b92"];
-  for (let i = 0; i < n; i++) {
-    const w = Math.max(34, 92 - i * 6 + rnd() * 16), h = 22 + rnd() * 10;
-    x = 150 + (rnd() - .5) * 18; y -= h * 0.82;
-    const c = shades[i % shades.length];
-    out += `<g><ellipse cx="${x.toFixed(1)}" cy="${(y + h * .55).toFixed(1)}" rx="${(w / 2).toFixed(1)}" ry="${(h / 2).toFixed(1)}" fill="${c}"/>`
-         + `<ellipse cx="${(x - w * .12).toFixed(1)}" cy="${(y + h * .38).toFixed(1)}" rx="${(w * .28).toFixed(1)}" ry="${(h * .18).toFixed(1)}" fill="#fff" opacity=".18"/></g>`;
-    if (y < 20) break;
+function hashOf(str) { let h = 2166136261; for (const ch of String(str)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
+// 全員の記録を、時間の順に下から山のように積む（数が増えると全体が縮んで画面に収まる）
+function drawPile(items) {
+  const n = items.length, svg = $("cairn");
+  if (!n) { svg.setAttribute("viewBox", "0 0 300 200"); svg.innerHTML = '<ellipse cx="150" cy="190" rx="110" ry="7" fill="#d9d6cd"/>'; return; }
+  const base = Math.ceil((Math.sqrt(8 * n + 1) - 1) / 2);
+  let defs = "", body = "", i = 0, minX = 0, maxX = 0, minY = 0;
+  for (let r = 0; i < n; r++) {
+    const cnt = Math.min(base - r, n - i);
+    for (let k = 0; k < cnt; k++, i++) {
+      const it = items[i], h = hashOf(it.id);
+      const rx = 26 + (h % 7), ry = 15 + ((h >> 3) % 4);
+      const x = (k - (cnt - 1) / 2) * 56 + ((h >> 6) % 9 - 4), y = -r * 25 + ((h >> 9) % 5 - 2);
+      const st = stone(x, y, rx, ry, it.color, it.pattern);
+      defs += st.defs; body += st.svg;
+      minX = Math.min(minX, x - rx); maxX = Math.max(maxX, x + rx); minY = Math.min(minY, y - ry);
+    }
   }
-  return out;
+  const gw = (maxX - minX) / 2 + 14;
+  let vx = minX - 16, vw = maxX - minX + 32, vy = minY - 12, vh = 30 - vy;
+  if (vw < 300) { vx -= (300 - vw) / 2; vw = 300; }   // 少ないうちは大きくしすぎない
+  if (vh < 200) { vy -= 200 - vh; vh = 200; }
+  svg.setAttribute("viewBox", `${vx.toFixed(1)} ${vy.toFixed(1)} ${vw.toFixed(1)} ${vh.toFixed(1)}`);
+  svg.innerHTML = `<defs>${defs}</defs><ellipse cx="${((minX + maxX) / 2).toFixed(1)}" cy="20" rx="${gw.toFixed(1)}" ry="7" fill="#d9d6cd"/>${body}`;
+}
+async function pileItems() {
+  const m = new Map();
+  for (const r of rows) if (!r.kind || r.kind === "walk" || r.kind === "revisit") m.set(r.id, { id: r.id, ts: r.ts, color: r.color, pattern: r.pattern });
+  let local = []; try { local = await visibleSpots(); } catch (e) {}
+  for (const x of local) m.set(x.id, { id: x.id, ts: x.ts, color: x.color || coat, pattern: x.pattern || pat });
+  return [...m.values()].sort((a, b) => a.ts - b.ts);
 }
 async function renderWalk() {
-  let n = 0; try { n = (await visibleSpots()).length; } catch (e) {}
-  $("cairn").innerHTML = stoneSVG(n);
+  drawPile(await pileItems());
   $("count").textContent = "";
   renderSyncLine();
 }
@@ -497,17 +574,27 @@ $("tolist").onclick = () => show("list");
 
 /* ---------- 撮影 ---------- */
 let draft = null;
-let nativeCam = false;
+let nativeCam = false, retakeId = null;
+// 撮り直した写真を、元の記録に差し替える（1分間・話す画面には進まない）
+async function applyRetake(id, src, w, h) {
+  const s = (await allSpots()).find(x => x.id === id); if (!s) { show("list"); return; }
+  const c = crop32(src, w, h);
+  s.raw = await plainBlob(c, c.width, c.height);
+  s.photo = await renderBlob(c, c.width, c.height);
+  s.photoVer = (s.photoVer || 0) + 1; s.synced = false;
+  await persist(s); show("list"); toast("写真を撮り直しました"); syncNow();
+}
 $("crouch").onclick = () => {
-  pendingParent = null;
+  pendingParent = null; retakeId = null;
   if (nativeCam) { $("cam").value = ""; $("cam").click(); return; }   // 押した瞬間に開く（iPhoneはそうしないと開かない）
   openCamera();
 };
 const newDraft = () => ({ id: DEVICE + "-" + Date.now(), done: false, synced: false, ts: Date.now(),
-  parent_id: pendingParent ? pendingParent.id : null, kind: pendingParent ? "revisit" : "walk", cat: ls.get("cat") || "", photo: null, raw: null, catview: false, audios: [], text: "", transcript: "", question: "", lat: null, lng: null, acc: null });
+  parent_id: pendingParent ? pendingParent.id : null, kind: pendingParent ? "revisit" : "walk", color: coat, pattern: pat, cat: ls.get("cat") || "", photo: null, raw: null, catview: false, audios: [], text: "", transcript: "", question: "", lat: null, lng: null, acc: null });
 // カメラが使えないとき：スマホ標準のカメラで撮って、あとから猫の目に加工
 $("cam").onchange = async () => {
   const f = $("cam").files && $("cam").files[0]; if (!f) return;
+  if (retakeId) { const id = retakeId; retakeId = null; try { const img = await loadImage(f); await applyRetake(id, img, img.naturalWidth, img.naturalHeight); } catch (e) { toast("撮り直せませんでした"); } return; }
   draft = newDraft();
   try {
     const img = await loadImage(f), c = crop32(img, img.naturalWidth, img.naturalHeight);
@@ -617,7 +704,7 @@ async function openCamera() {
     try { camRender = makeRenderer(nc); } catch (e) { camRender = null; }
   }
   shooting = false; $("shutter").disabled = false; $("camfallback").hidden = true;
-  $("camhint").textContent = pendingParent ? `${pendingParent.cat}さんのスポットに重ねます` : "しゃがんで、低いところから";
+  $("camhint").textContent = retakeId ? "撮り直す写真を撮ってください" : "しゃがんで、低いところから";
   clearTimeout(fbTimer); fbTimer = setTimeout(() => { if (current === "camera" && !v.videoWidth) $("camfallback").hidden = false; }, 4000);
   show("camera");
   const loop = () => {
@@ -632,11 +719,18 @@ function closeCamera() {
   cancelAnimationFrame(camRAF); clearTimeout(fbTimer);
   if (camStream) camStream.getTracks().forEach(t => t.stop()); camStream = null;
 }
-$("camclose").onclick = () => { closeCamera(); pendingParent = null; show("walk"); };
+$("camclose").onclick = () => { closeCamera(); pendingParent = null; const back = retakeId ? "list" : "walk"; retakeId = null; show(back); };
 $("camfallback").onclick = () => { closeCamera(); nativeCam = true; show("walk"); $("cam").value = ""; $("cam").click(); };
 $("shutter").onclick = async () => {
   const v = $("camvideo"); if (!v.videoWidth || shooting) return;
   shooting = true; $("shutter").disabled = true;
+  if (retakeId) {
+    const id = retakeId; retakeId = null;
+    const snap = document.createElement("canvas"); snap.width = v.videoWidth; snap.height = v.videoHeight; snap.getContext("2d").drawImage(v, 0, 0);
+    closeCamera();
+    try { await applyRetake(id, snap, snap.width, snap.height); } catch (e) { toast("撮り直せませんでした"); show("list"); }
+    return;
+  }
   draft = newDraft();
   // その瞬間の映像を写し取ってから、加工は1分間の裏で進める
   const snap = crop32(v, v.videoWidth, v.videoHeight), W = snap.width, H = snap.height;
@@ -890,7 +984,7 @@ function drawMyMap(items) {
   const pts = [];
   items.forEach(({ s, img, aus, time }) => {
     if (s.lat == null || s.lng == null) return;
-    const icon = L.divIcon({ className: "", iconSize: [46, 46], iconAnchor: [23, 23], html: `<div class="pm" style="background-image:url('${img}')"></div>` });
+    const icon = L.divIcon({ className: "", iconSize: [46, 46], iconAnchor: [23, 23], html: `<div class="pm" style="background-image:url('${img}');border-color:${coatOf(s.color || coat).c}"></div>` });
     const pop = `<div class="pop">${img ? `<img src="${img}" alt="">` : ""}<div class="c">${time}</div>
       <div class="t">${esc(s.text || "")}</div></div>`;
     L.marker([s.lat, s.lng], { icon }).bindPopup(pop, { maxWidth: 240 }).addTo(mylayer);
@@ -917,8 +1011,26 @@ async function renderList() {
     return `<article class="card">${img ? `<img src="${img}" alt="">` : ""}<div class="body">
       <div class="meta"><span>${i + 1}つめの石</span><span>${time}</span>${SHARE && !s.synced ? '<span class="tag">まだ送れていません</span>' : ""}</div>
       <p class="t hand">${s.text ? esc(s.text) : '<span class="sub">（言葉なし）</span>'}</p>
-      <div class="acts"><span></span><button class="link" data-del="${esc(s.id)}">消す</button></div></div></article>`;
+      <div class="acts"><span><button class="link" data-edit="${esc(s.id)}" style="padding-left:0">文字を直す</button>${s.photo ? `<button class="link" data-retake="${esc(s.id)}">写真を撮り直す</button>` : ""}</span><button class="link" data-del="${esc(s.id)}">消す</button></div></div></article>`;
   }).join("");
+  box.querySelectorAll("[data-edit]").forEach(b => b.onclick = () => {
+    const card = b.closest(".card"), sp = spots.find(x => x.id === b.dataset.edit); if (!sp || card.querySelector(".edit")) return;
+    const t = card.querySelector(".t");
+    const ed = document.createElement("div"); ed.className = "edit";
+    ed.innerHTML = `<textarea></textarea><div class="row"><button class="btn ghost">やめる</button><button class="btn primary">保存</button></div>`;
+    ed.querySelector("textarea").value = sp.text || "";
+    t.replaceWith(ed); ed.querySelector("textarea").focus();
+    ed.querySelector(".ghost").onclick = () => renderList();
+    ed.querySelector(".primary").onclick = async () => {
+      sp.text = ed.querySelector("textarea").value.trim(); sp.synced = false;
+      await persist(sp); toast("文字を直しました"); renderList(); syncNow();
+    };
+  });
+  box.querySelectorAll("[data-retake]").forEach(b => b.onclick = () => {
+    retakeId = b.dataset.retake; pendingParent = null;
+    if (nativeCam) { $("cam").value = ""; $("cam").click(); return; }
+    openCamera();
+  });
   box.querySelectorAll("[data-del]").forEach(b => b.onclick = async () => {
     if (await ask("この記録を消しますか？みんなの記録からも消えます。元には戻せません。")) {
       if (SHARE) { try { await api("DELETE", "/rest/v1/spots?id=eq." + encodeURIComponent(b.dataset.del)); } catch (e) {} }
@@ -971,9 +1083,10 @@ async function syncNow() {
     pending = todo.length; lastErr = false; lastErrMsg = "";
     for (const s of todo) {
       try {
-        const photoPath = s.photo ? `${s.id}.jpg` : null;
+        const v = s.photoVer ? "-v" + s.photoVer : "";   // 撮り直したら別の名前に（古い写真が残って見えないように）
+        const photoPath = s.photo ? `${s.id}${v}.jpg` : null;
         if (photoPath) await upFile(photoPath, s.photo);
-        if (s.raw) await upFile(`${s.id}-raw.jpg`, s.raw);
+        if (s.raw) await upFile(`${s.id}${v}-raw.jpg`, s.raw);
         const paths = [];
         for (const [i, c] of clipsOf(s).entries()) { const p = `${s.id}-${i + 1}.${audioExt(c.type || "")}`; await upFile(p, c.blob); paths.push(p); }
         const audioPath = paths.length ? paths.join(",") : null;
@@ -981,12 +1094,12 @@ async function syncNow() {
           id: s.id, device: DEVICE, cat: s.cat, ts: s.ts, lat: s.lat, lng: s.lng, acc: s.acc,
           question: s.question, text: s.text, photo_path: photoPath, audio_path: audioPath
         };
-        if (!oldDB) Object.assign(row, { parent_id: s.parent_id || null, kind: s.kind || "walk" });
+        if (!oldDB) Object.assign(row, { parent_id: s.parent_id || null, kind: s.kind || "walk", color: s.color || null, pattern: s.pattern || null });
         try { await api("POST", "/rest/v1/spots", [row], { Prefer: "resolution=merge-duplicates,return=minimal" }); }
         catch (e) {
           // データベースに新しい項目がまだないときは、それを外して送る
           if (!oldDB && /column|schema cache|PGRST204/i.test(String(e.message))) {
-            oldDB = true; delete row.parent_id; delete row.kind;
+            oldDB = true; delete row.parent_id; delete row.kind; delete row.color; delete row.pattern;
             await api("POST", "/rest/v1/spots", [row], { Prefer: "resolution=merge-duplicates,return=minimal" });
           } else throw e;
         }
@@ -1095,16 +1208,20 @@ async function loadAll() {
   $("allinfo").textContent = (offline ? "電波がないため、前に読み込んだ記録を表示しています。" : "")
     + `${sp.length}個のスポット・${new Set(rows.filter(r => r.kind !== "talk").map(r => r.cat)).size}匹の猫`;
   // 再生中の音声や開いている詳細を閉じないよう、変化があったときだけ描き直す
-  const sig = JSON.stringify(rows.map(r => [r.id, r.text, r.photo_path, r.audio_path, r.lat, r.lng, r.cat, r.picked, r.title, r.parent_id]));
+  const sig = JSON.stringify(rows.map(r => [r.id, r.text, r.photo_path, r.audio_path, r.lat, r.lng, r.cat, r.picked, r.title, r.parent_id, r.color, r.pattern]));
   if (sig === lastSig) return;
   lastSig = sig;
   drawAll();
+  if (current === "walk") renderWalk();
 }
+// 猫の名前から、その猫の色と柄を探す（ひとことの話し手にも使う）
+function styleOf(name) { const r = rows.slice().reverse().find(x => x.cat === name && x.color); return r ? [r.color, r.pattern] : [null, null]; }
+const swOf = name => { const [c, p] = styleOf(name); return c ? swatch(c, p, 14) : ""; };
 function drawChips() {
   const cats = [...new Set(spotsOf().map(r => r.cat).filter(Boolean))];
   if (selCat && !cats.includes(selCat)) selCat = "";
   $("catchips").innerHTML = [`<button data-cat="" aria-pressed="${!selCat}">すべて</button>`]
-    .concat(cats.map(c => `<button data-cat="${esc(c)}" aria-pressed="${c === selCat}">${esc(c)}</button>`)).join("");
+    .concat(cats.map(c => `<button data-cat="${esc(c)}" aria-pressed="${c === selCat}">${swOf(c)}${esc(c)}</button>`)).join("");
   $("catchips").querySelectorAll("button").forEach(b => b.onclick = () => { selCat = b.dataset.cat; fitKey = null; drawAll(); });
   $("catlist").innerHTML = [...new Set(rows.map(r => r.cat).filter(Boolean))].map(c => `<option value="${esc(c)}">`).join("");
 }
@@ -1118,7 +1235,7 @@ function drawAll() {
     shown.filter(r => r.lat != null && r.lng != null).forEach(r => {
       const n = stones(r.id);
       const icon = L.divIcon({ className: "", iconSize: [46, 46], iconAnchor: [23, 23],
-        html: `<div class="pm${r.picked ? " picked" : ""}" style="background-image:url('${pubURL(r.photo_path)}')">${r.picked ? "<i>★</i>" : ""}${n > 1 ? `<b>${n}</b>` : ""}</div>` });
+        html: `<div class="pm${r.picked ? " picked" : ""}" style="background-image:url('${pubURL(r.photo_path)}');${r.color ? `border-color:${coatOf(r.color).c}` : ""}">${r.picked ? "<i>★</i>" : ""}${n > 1 ? `<b>${n}</b>` : ""}</div>` });
       L.marker([r.lat, r.lng], { icon, zIndexOffset: r.picked ? 1000 : 0 }).on("click", () => openDetail(r.id)).addTo(layer);
       pts.push([r.lat, r.lng]);
     });
@@ -1131,7 +1248,7 @@ function drawAll() {
   else box.innerHTML = shown.slice().sort((a, b) => (b.picked ? 1 : 0) - (a.picked ? 1 : 0) || b.ts - a.ts).map(r => {
     const n = stones(r.id);
     return `<article class="card" data-open="${esc(r.id)}">${r.photo_path ? `<img src="${pubURL(r.photo_path)}" alt="" loading="lazy">` : ""}<div class="body">
-      <div class="meta"><span style="font-size:16px;color:var(--ink)">${esc(r.cat || "")}</span><span>${hhmm(r.ts)}</span>${r.picked ? '<span class="tag pick">★ おすすめ</span>' : ""}${n > 1 ? `<span class="tag">${n}つの石</span>` : ""}</div>
+      <div class="meta"><span style="font-size:16px;color:var(--ink)">${swOf(r.cat)}${esc(r.cat || "")}</span><span>${hhmm(r.ts)}</span>${r.picked ? '<span class="tag pick">★ おすすめ</span>' : ""}${n > 1 ? `<span class="tag">${n}つの石</span>` : ""}</div>
       ${r.title ? `<p class="ttl">${esc(r.title)}</p>` : ""}
       <p class="t">${r.text ? esc(r.text) : '<span class="sub">（言葉なし）</span>'}</p>
     </div></article>`;
@@ -1150,7 +1267,7 @@ function audiosHTML(r) { return ""; }   // 音声は保存するが、画面で�
 const KIND = { talk: "ひとこと", revisit: "重ね", walk: "記録" };
 function layerHTML(r) {
   return `<div class="layer">
-    <div class="lmeta"><b>${esc(r.cat || "")}</b><span>${KIND[r.kind] || "記録"}</span><span>${hhmm(r.ts)}</span>
+    <div class="lmeta"><b>${swOf(r.cat)}${esc(r.cat || "")}</b><span>${KIND[r.kind] || "記録"}</span><span>${hhmm(r.ts)}</span>
       ${STAFF && r.kind === "talk" ? `<button class="link" data-deltalk="${esc(r.id)}" style="padding:0 0 0 8px;min-height:0">消す</button>` : ""}</div>
     ${r.photo_path ? `<img src="${pubURL(r.photo_path)}" alt="" loading="lazy">` : ""}
     ${r.text ? `<p class="t">${esc(r.text)}</p>` : ""}
@@ -1173,7 +1290,7 @@ function renderDetail(force) {
   $("dbody").innerHTML = `
     ${sp.title ? `<p class="dtitle">${esc(sp.title)}</p>` : ""}
     ${sp.photo_path ? `<img class="dphoto" src="${pubURL(sp.photo_path)}" alt="">` : ""}
-    <div class="dmeta"><b>${esc(sp.cat || "")}</b><span>${hhmm(sp.ts)}</span>${sp.picked ? '<span class="tag pick">★ おすすめ</span>' : ""}</div>
+    <div class="dmeta"><b>${swOf(sp.cat)}${esc(sp.cat || "")}</b><span>${hhmm(sp.ts)}</span>${sp.picked ? '<span class="tag pick">★ おすすめ</span>' : ""}</div>
     ${sp.text ? `<p class="dtext">${esc(sp.text)}</p>` : ""}
     ${audiosHTML(sp)}`;
   $("dlayers").innerHTML = ls_.length ? `<div class="layers"><h3>重なった記録（${ls_.length}）</h3>${ls_.map(layerHTML).join("")}</div>` : "";

@@ -19,6 +19,8 @@ create table if not exists public.spots (
   kind        text,                    -- walk / talk / revisit
   picked      boolean default false,   -- おすすめの★
   title       text,                    -- スポットのタイトル
+  color       text,                    -- 猫の毛の色
+  pattern     text,                    -- 猫の柄
   created_at  timestamptz default now()
 );
 
