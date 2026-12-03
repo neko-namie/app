@@ -123,7 +123,7 @@ audio{width:100%;margin-top:6px}
 .tabs{display:flex;gap:6px;padding:12px 22px}
 .tabs button{flex:1;min-height:44px;border-radius:999px;border:1.5px solid var(--line);background:transparent;font:inherit;font-weight:700;color:var(--sub);cursor:pointer}
 .tabs button[aria-selected=true]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
-#mapbox{height:calc(100dvh - 190px);min-height:360px;margin:0 12px;border-radius:18px;overflow:hidden;background:#dcdad2}
+#mapbox,#mymapbox{height:calc(100dvh - 190px);min-height:360px;margin:0 12px;border-radius:18px;overflow:hidden;background:#dcdad2}
 #allcards{padding:0 22px}
 .allinfo{font-size:13px;color:var(--sub);padding:8px 22px 0}
 .pm{width:46px;height:46px;border-radius:50%;border:3px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.35);background:#9a9d97 center/cover;position:relative}
@@ -135,6 +135,8 @@ audio{width:100%;margin-top:6px}
 .pop .q{color:#6b706c;font-size:12px;margin-top:2px}
 .pop .t{font-size:15px;margin-top:4px;white-space:pre-wrap}
 .pop audio{width:100%;height:36px;margin-top:6px}
+#list .tabs{padding:0 0 12px}
+#mymapbox{margin:0}
 .staffbar{padding:0 22px 12px;display:none}
 .staffbar.on{display:block}
 .ver{position:fixed;right:10px;bottom:calc(env(safe-area-inset-bottom) + 6px);font-size:11px;color:var(--sub);opacity:.6;z-index:7;pointer-events:none}
@@ -171,7 +173,6 @@ audio{width:100%;margin-top:6px}
 <!-- 歩く -->
 <section class="screen" id="walk">
   <div class="top">
-    <span class="catname hand" id="walkname"></span>
   </div>
   <div class="cairn"><svg id="cairn" viewBox="0 0 300 260" aria-hidden="true"></svg></div>
   <p class="count" id="count"></p>
@@ -233,7 +234,12 @@ audio{width:100%;margin-top:6px}
     <h2 class="hand">積んだ石</h2>
     <button class="link" id="back" style="padding-right:0">歩くにもどる</button>
   </div>
-  <div class="stack" id="cards"></div>
+  <div class="tabs" role="tablist">
+    <button role="tab" id="mytabmap" aria-selected="true">地図</button>
+    <button role="tab" id="mytablist" aria-selected="false">一覧</button>
+  </div>
+  <div id="mymapview"><div id="mymapbox"></div><p class="sub" id="mymapnote" style="margin-top:8px"></p></div>
+  <div id="mylistview" hidden><div class="stack" id="cards"></div></div>
   <div class="stack" style="margin-top:26px">
     <button class="btn ghost wide" id="export">記録をファイルに書き出す</button>
     <p class="sub" style="text-align:center">写真・音声・言葉・位置をまとめた1つのファイルになります（スタッフ用）</p>
@@ -272,7 +278,7 @@ const CONFIG = {
   bucket: "neko"
 };
 const SHARE = !!(CONFIG.url && CONFIG.key);
-const VERSION = "0.3";
+const VERSION = "0.4";
 const HOME = [37.4946, 141.0003];         // 地図の初期位置（浪江町中心部）
 
 const QUESTIONS = [
@@ -360,11 +366,9 @@ function stoneSVG(n) {
          + `<ellipse cx="${(x - w * .12).toFixed(1)}" cy="${(y + h * .38).toFixed(1)}" rx="${(w * .28).toFixed(1)}" ry="${(h * .18).toFixed(1)}" fill="#fff" opacity=".18"/></g>`;
     if (y < 20) break;
   }
-  if (!n) out += '<text x="150" y="226" text-anchor="middle" font-size="15" fill="#6b706c">ここに石が積まれていきます</text>';
   return out;
 }
 async function renderWalk() {
-  $("walkname").textContent = ls.get("cat") || "";
   let n = 0; try { n = (await allSpots()).length; } catch (e) {}
   $("cairn").innerHTML = stoneSVG(n);
   $("count").textContent = n ? `${n}つ、石を積みました` : "";
@@ -549,18 +553,55 @@ $("discard").onclick = async () => {
 
 /* ---------- 記録の一覧 ---------- */
 const urls = [];
+let mymap = null, mylayer = null, mytab = "map";
+function setMyTab(t) {
+  mytab = t;
+  $("mytabmap").setAttribute("aria-selected", t === "map"); $("mytablist").setAttribute("aria-selected", t === "list");
+  $("mymapview").hidden = t !== "map"; $("mylistview").hidden = t !== "list";
+  if (t === "map" && mymap) setTimeout(() => mymap.invalidateSize(), 50);
+}
+$("mytabmap").onclick = () => setMyTab("map");
+$("mytablist").onclick = () => setMyTab("list");
+function drawMyMap(items) {
+  if (!window.L) { $("mymapnote").textContent = "地図を読み込めませんでした。電波のよい場所で開き直してください"; return; }
+  if (!mymap) {
+    mymap = L.map("mymapbox").setView(HOME, 16);
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(mymap);
+    mylayer = L.layerGroup().addTo(mymap);
+  }
+  setTimeout(() => mymap.invalidateSize(), 80);
+  mylayer.clearLayers();
+  const pts = [];
+  items.forEach(({ s, img, aus, time }) => {
+    if (s.lat == null || s.lng == null) return;
+    const icon = L.divIcon({ className: "", iconSize: [46, 46], iconAnchor: [23, 23], html: `<div class="pm" style="background-image:url('${img}')"></div>` });
+    const pop = `<div class="pop">${img ? `<img src="${img}" alt="">` : ""}<div class="c">${time}</div>
+      <div class="q">きっかけ：${esc(s.question || "")}</div><div class="t">${esc(s.text || "")}</div>
+      ${aus.map(u => `<audio controls src="${u}"></audio>`).join("")}</div>`;
+    L.marker([s.lat, s.lng], { icon }).bindPopup(pop, { maxWidth: 240 }).addTo(mylayer);
+    pts.push([s.lat, s.lng]);
+  });
+  if (pts.length) mymap.fitBounds(pts, { padding: [40, 40], maxZoom: 18 });
+  const noPos = items.filter(x => x.s.lat == null).length;
+  $("mymapnote").textContent = noPos ? `位置がとれなかった記録が${noPos}つあります（一覧で見られます）` : "";
+}
 async function renderList() {
   urls.splice(0).forEach(u => URL.revokeObjectURL(u));
   let spots = []; try { spots = await allSpots(); } catch (e) {}
   const box = $("cards");
-  if (!spots.length) { box.innerHTML = '<p class="empty">まだ記録はありません</p>'; return; }
-  box.innerHTML = spots.map((s, i) => {
+  setMyTab(mytab);
+  const items = spots.map(s => {
     const img = s.photo ? URL.createObjectURL(s.photo) : ""; if (img) urls.push(img);
     const aus = clipsOf(s).map(c => { const u = URL.createObjectURL(c.blob); urls.push(u); return u; });
     const time = new Date(s.ts).toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" });
+    return { s, img, aus, time };
+  });
+  drawMyMap(items);
+  if (!spots.length) { box.innerHTML = '<p class="empty">まだ記録はありません</p>'; return; }
+  box.innerHTML = items.map(({ s, img, aus, time }, i) => {
     const map = s.lat != null ? `<a href="https://www.openstreetmap.org/?mlat=${s.lat}&mlon=${s.lng}#map=19/${s.lat}/${s.lng}" target="_blank" rel="noopener">地図で見る</a>` : '<span class="sub" style="font-size:13px">位置なし</span>';
     return `<article class="card">${img ? `<img src="${img}" alt="">` : ""}<div class="body">
-      <div class="meta"><span>${i + 1}つめの石</span><span>${time}</span>${SHARE ? (s.synced ? '<span class="tag ok">共有済み</span>' : '<span class="tag">まだ送れていません</span>') : ""}</div>
+      <div class="meta"><span>${i + 1}つめの石</span><span>${time}</span>${SHARE && !s.synced ? '<span class="tag">まだ送れていません</span>' : ""}</div>
       <p class="q">きっかけ：${esc(s.question)}</p>
       <p class="t hand">${s.text ? esc(s.text) : '<span class="sub">（言葉なし）</span>'}</p>
       ${aus.map(u => `<audio controls src="${u}"></audio>`).join("")}
