@@ -37,6 +37,7 @@ p{margin:0}
   min-height:56px;padding:0 28px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:10px}
 .btn:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--sun);outline-offset:3px}
 .primary{background:var(--ink);color:var(--paper)}
+.btn:disabled{opacity:.35;cursor:default}
 .sunbtn{background:var(--sun);color:var(--sunInk)}
 .ghost{background:transparent;color:var(--ink);border:1.5px solid var(--line)}
 .link{background:none;border:0;color:var(--sub);font:inherit;font-size:15px;text-decoration:underline;padding:12px;cursor:pointer;min-height:44px}
@@ -150,8 +151,6 @@ audio{width:100%;margin-top:6px}
 .pop audio{width:100%;height:36px;margin-top:6px}
 #list .tabs{padding:0 0 12px}
 #mymapbox{margin:0}
-.staffbar{padding:0 22px 12px;display:none}
-.staffbar.on{display:block}
 .ver{position:fixed;right:10px;bottom:calc(env(safe-area-inset-bottom) + 6px);font-size:11px;color:var(--sub);opacity:.6;z-index:7;pointer-events:none}
 .testbadge{position:fixed;bottom:calc(env(safe-area-inset-bottom) + 6px);left:8px;font-size:12px;background:var(--sun);color:var(--sunInk);
   padding:2px 8px;border-radius:999px;z-index:7;display:none}
@@ -180,7 +179,7 @@ audio{width:100%;margin-top:6px}
       <input type="text" id="catname" placeholder="例：日なた好きのトラ" autocomplete="off" maxlength="30">
     </div>
   </div>
-  <button class="btn primary wide" id="go">歩きはじめる</button>
+  <button class="btn primary wide" id="go" disabled>歩きはじめる</button>
 </section>
 
 <!-- 歩く -->
@@ -280,9 +279,6 @@ audio{width:100%;margin-top:6px}
     <button role="tab" id="tabmap" aria-selected="true">地図</button>
     <button role="tab" id="tablist" aria-selected="false">一覧</button>
   </div>
-  <div class="staffbar" id="staffbar">
-    <button class="btn ghost wide" id="zipall">写真を一括ダウンロード</button>
-  </div>
   <div id="mapview"><div id="mapbox"></div></div>
   <div id="listview" hidden><div class="stack" id="allcards"></div></div>
   <p class="allinfo" id="allinfo"></p>
@@ -292,7 +288,6 @@ audio{width:100%;margin-top:6px}
 <div class="toast" id="toast"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script>
 {
 /* ===== 設定：Supabaseのプロジェクトを作ったら、ここに2つ貼る ===== */
@@ -302,7 +297,7 @@ const CONFIG = {
   bucket: "neko"
 };
 const SHARE = !!(CONFIG.url && CONFIG.key);
-const VERSION = "0.11";
+const VERSION = "0.12";
 const HOME = [37.4946, 141.0003];         // 地図の初期位置（浪江町中心部）
 
 const QUESTIONS = [
@@ -362,8 +357,12 @@ function ask(msg) {
 
 /* ---------- はじまり ---------- */
 $("catname").value = ls.get("cat") || "";
+const checkName = () => { $("go").disabled = !$("catname").value.trim(); };
+$("catname").addEventListener("input", checkName); checkName();
+$("catname").addEventListener("keydown", e => { if (e.key === "Enter" && !e.isComposing && !$("go").disabled) $("go").click(); });
 $("go").onclick = () => {
-  const name = $("catname").value.trim() || "名もなき猫";
+  const name = $("catname").value.trim();
+  if (!name) { $("catname").focus(); return; }
   ls.set("cat", name);
   if (!ls.get("start")) ls.set("start", String(Date.now()));
   show("walk");
@@ -844,7 +843,6 @@ const STAFF = params.has("staff");
 let map = null, layer = null, rows = [], allTimer = null, firstFit = true, tab = "map";
 $("toall").onclick = () => show("all");
 $("back2").onclick = () => show("walk");
-$("staffbar").classList.toggle("on", STAFF && SHARE);
 function setTab(t) {
   tab = t;
   $("tabmap").setAttribute("aria-selected", t === "map"); $("tablist").setAttribute("aria-selected", t === "list");
@@ -871,7 +869,7 @@ async function loadAll() {
   if (!SHARE) { rows = []; drawAll(); return; }
   try {
     rows = await api("GET", "/rest/v1/spots?select=*&order=ts.asc") || [];
-    $("allinfo").textContent = `${rows.length}こ の石・${new Set(rows.map(r => r.cat)).size}匹の猫`;
+    $("allinfo").textContent = `${rows.length}個の石・${new Set(rows.map(r => r.cat)).size}匹の猫`;
   } catch (e) { $("allinfo").textContent = "読み込めませんでした。電波のよい場所でもう一度開いてください"; }
   drawAll();
 }
@@ -927,27 +925,6 @@ async function toggleRoute(id) {
   } catch (e) { toast("更新できませんでした"); }
   loadAll();
 }
-$("zipall").onclick = async () => {
-  if (!window.JSZip || !rows.length) { toast("写真がありません"); return; }
-  const zip = new JSZip(); let n = 0;
-  toast("写真を集めています…");
-  for (const r of rows) {
-    if (!r.photo_path) continue;
-    try {
-      const b = await (await fetch(pubURL(r.photo_path))).blob();
-      const t = new Date(r.ts); const hhmm = String(t.getHours()).padStart(2, "0") + String(t.getMinutes()).padStart(2, "0");
-      const name = `${r.route ? "route" + r.route + "_" : ""}${(r.cat || "cat").replace(/[\\/:*?"<>|\s]/g, "_")}_${hhmm}_${++n}.jpg`;
-      zip.file(name, b);
-    } catch (e) {}
-  }
-  zip.file("records.csv", "﻿" + ["猫,時刻,ルート,きっかけ,言葉,緯度,経度"].concat(rows.map(r =>
-    [r.cat, new Date(r.ts).toLocaleString("ja-JP"), r.route || "", r.question, r.text, r.lat, r.lng]
-      .map(v => `"${String(v == null ? "" : v).replace(/"/g, '""')}"`).join(","))).join("\n"));
-  const blob = await zip.generateAsync({ type: "blob" });
-  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `neko-photos-${new Date().toISOString().slice(0, 10)}.zip`;
-  document.body.appendChild(a); a.click(); a.remove();
-};
-
 /* ---------- 起動 ---------- */
 if (ls.get("start") && ls.get("cat")) show("walk"); else show("start");
 syncNow();
