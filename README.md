@@ -2,8 +2,8 @@
 
 浪江町で行う街歩きワークショップ（2026年12月6日）のためのwebアプリです。参加者は猫になったつもりで1人で街を歩き、気になった場所でしゃがんで写真を撮ります。そのあと1分間その場にとどまり、感じたことや思い出したことを声で残します。全員の記録は1枚の地図に集まり、そこから「猫的モデルルート」を組みます。記録はのちにZINEにまとめます。
 
-- アプリ：https://ligo0213.github.io/neko_namie/
-- 参加者に配るURL：https://ligo0213.github.io/neko_namie/?openExternalBrowser=1 （LINEから開いても自動でブラウザに切り替わる）
+- アプリ：https://neko-namie.github.io/app/
+- 参加者に配るURL：https://neko-namie.github.io/app/?openExternalBrowser=1 （LINEから開いても自動でブラウザに切り替わる）
 
 ---
 
