@@ -307,22 +307,16 @@ const CONFIG = {
   bucket: "neko"
 };
 const SHARE = !!(CONFIG.url && CONFIG.key);
-const VERSION = "0.7";
+const VERSION = "0.8";
 const HOME = [37.4946, 141.0003];         // 地図の初期位置（浪江町中心部）
 
 const QUESTIONS = [
-  "地面は、どんな感じ？",
+  "何が見える？",
+  "地面はどんな感じ？",
   "どんな音が聞こえる？",
-  "どんなにおいがする？",
-  "どんな風景を思い出した？",
-  "誰の顔が浮かんだ？",
-  "こどもの頃、あなたは近所を歩きながら何を考えていた？",
-  "落ち着いた？",
-  "からだのどこが冷たくて、どこがあたたかい？",
-  "最初に目にとまったのは、何だった？",
-  "猫だったら、ここで何をする？",
-  "ここは、2年後もこのままだと思う？",
-  "空は、どんな様子？"
+  "どんな匂いがする？",
+  "どんな記憶を思い出す？",
+  "ここでどんな過ごし方をしたい？"
 ];
 const params = new URLSearchParams(location.search);
 document.getElementById("ver").textContent = "v" + VERSION;
@@ -561,7 +555,7 @@ let wake = null, stillTimer = null, topicTimers = [], stillDone = false;
 function flowTopics() {
   const el = $("stilltopic"); el.classList.remove("on"); el.textContent = "";
   topicTimers.forEach(clearTimeout); topicTimers = [];
-  const pool = QUESTIONS.slice().sort(() => Math.random() - .5);
+  const pool = QUESTIONS.slice();   // 決まった順に流す
   const start = Math.min(6, STILL_SEC * .1), slot = STILL_SEC >= 30 ? 9 : Math.max(1.5, (STILL_SEC - start) / 2);
   const shown = [];
   for (let k = 0; start + k * slot + slot * .6 < STILL_SEC && k < pool.length; k++) {
