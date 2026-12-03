@@ -81,12 +81,7 @@ label{display:block;font-size:15px;color:var(--sub);margin:0 0 6px}
 #camera video{opacity:0;pointer-events:none}
 #camera .camtop{position:absolute;left:0;right:0;top:0;padding:calc(env(safe-area-inset-top) + 14px) 16px 14px;display:flex;justify-content:space-between;align-items:center;gap:10px;
   background:linear-gradient(rgba(0,0,0,.55),transparent)}
-#camera .mode{display:flex;background:rgba(0,0,0,.45);border-radius:999px;padding:3px}
-#camera .mode button{border:0;background:transparent;color:#ddd;font:inherit;font-size:14px;font-weight:700;min-height:38px;padding:0 14px;border-radius:999px;cursor:pointer}
-#camera .mode button[aria-pressed=true]{background:var(--sun);color:var(--sunInk)}
 #camera .camclose{background:rgba(0,0,0,.45);border:0;color:#fff;font:inherit;font-size:14px;min-height:38px;padding:0 14px;border-radius:999px;cursor:pointer}
-#camera .catlabel{position:absolute;left:16px;top:calc(env(safe-area-inset-top) + 70px);font-size:12px;line-height:1.5;color:rgba(255,255,255,.85);
-  background:rgba(0,0,0,.4);padding:6px 10px;border-radius:10px;max-width:70%}
 #camera .cambottom{position:absolute;left:0;right:0;bottom:0;padding:20px 16px calc(env(safe-area-inset-bottom) + 26px);display:flex;flex-direction:column;align-items:center;gap:12px;
   background:linear-gradient(transparent,rgba(0,0,0,.6))}
 #camera .hint{font-size:14px;color:rgba(255,255,255,.85)}
@@ -96,7 +91,6 @@ label{display:block;font-size:15px;color:var(--sub);margin:0 0 6px}
 @media (prefers-reduced-motion:reduce){#still .breath{animation:none;opacity:.4}}
 
 /* ask */
-.flowed{font-size:13px;color:var(--sub);margin:10px 0 0}
 .thumb{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:18px;background:var(--line);display:block}
 .qlabel{font-size:14px;color:var(--sub);margin-top:18px}
 .topics{list-style:none;padding:0;margin:8px 0 6px}
@@ -230,13 +224,9 @@ audio{width:100%;margin-top:6px}
   <video id="camvideo" playsinline muted autoplay></video>
   <canvas id="camcanvas"></canvas>
   <div class="camtop">
-    <div class="mode" role="group" aria-label="見え方">
-      <button id="modecat" aria-pressed="true">猫の目</button>
-      <button id="modehuman" aria-pressed="false">人の目</button>
-    </div>
+    <span></span>
     <button class="camclose" id="camclose">やめる</button>
   </div>
-  <p class="catlabel" id="catlabel">猫の見え方を再現してみました：赤と緑が見分けにくい・細かいところはぼんやり・暗いところは明るめ</p>
   <div class="cambottom">
     <p class="hint">しゃがんで、低いところから</p>
     <button class="shutter" id="shutter" aria-label="撮る"></button>
@@ -246,7 +236,6 @@ audio{width:100%;margin-top:6px}
 <!-- 問い -->
 <section class="screen" id="ask">
   <img class="thumb" id="askimg" alt="撮った写真">
-  <p class="flowed" id="flowed"></p>
   <div class="micwrap" id="micwrap">
     <button class="mic" id="mic" aria-label="話す">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
@@ -318,7 +307,7 @@ const CONFIG = {
   bucket: "neko"
 };
 const SHARE = !!(CONFIG.url && CONFIG.key);
-const VERSION = "0.5";
+const VERSION = "0.6";
 const HOME = [37.4946, 141.0003];         // 地図の初期位置（浪江町中心部）
 
 const QUESTIONS = [
@@ -439,7 +428,7 @@ $("cam").onchange = async () => {
 };
 
 /* ---------- 猫の目カメラ（WebGL） ---------- */
-let catMode = ls.get("catmode") !== "0";
+const catMode = true;
 const VS = "attribute vec2 p;varying vec2 uv;void main(){uv=p*.5+.5;gl_Position=vec4(p,0.,1.);}";
 const FS = `precision mediump float;
 uniform sampler2D tex;uniform vec2 res;uniform float cat;varying vec2 uv;
@@ -503,16 +492,8 @@ function plainBlob(src, w, h) {
 const loadImage = f => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(f); });
 
 let camStream = null, camRender = null, camRAF = 0;
-function setMode(c) {
-  catMode = c; ls.set("catmode", c ? "1" : "0");
-  $("modecat").setAttribute("aria-pressed", c); $("modehuman").setAttribute("aria-pressed", !c);
-  $("catlabel").hidden = !c;
-}
-$("modecat").onclick = () => setMode(true);
-$("modehuman").onclick = () => setMode(false);
 async function openCamera() {
   if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) { $("cam").value = ""; $("cam").click(); return; }
-  setMode(catMode);
   try {
     camStream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1440 } } });
   } catch (e) { $("cam").value = ""; $("cam").click(); return; }
@@ -525,7 +506,7 @@ async function openCamera() {
     if (v.videoWidth && camRender) { const [w, h] = fit(v.videoWidth, v.videoHeight, 900); camRender(v, w, h, catMode); }
     camRAF = requestAnimationFrame(loop);
   };
-  if (!camRender) { v.style.opacity = 1; $("catlabel").hidden = true; $("modecat").parentElement.hidden = true; }
+  if (!camRender) v.style.opacity = 1;
   loop();
 }
 function closeCamera() {
@@ -632,7 +613,7 @@ const canRecord = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMed
 let rec = null, stream = null, chunks = [], recog = null, recording = false, finalText = "", recT0 = 0, recTimer = null;
 
 function resetAsk() {
-  $("flowed").textContent = draft.question ? "流れた話題：" + draft.question : "";
+
   $("words").value = ""; $("live").innerHTML = ""; $("live").classList.remove("on");
   $("clips").innerHTML = "";
   $("wordslabel").textContent = "書いて残すこともできます";
