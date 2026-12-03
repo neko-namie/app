@@ -66,8 +66,6 @@ label{display:block;font-size:15px;color:var(--sub);margin:0 0 6px}
 #still .bgimg{position:absolute;inset:-30px;background-size:cover;background-position:center;filter:blur(24px) brightness(.35);opacity:.9}
 #still .msg{position:relative;font-size:24px;text-align:center;line-height:1.7;transition:opacity 3s}
 #still .msg.fade{opacity:0}
-#still .breath{position:absolute;width:46vmin;height:46vmin;border-radius:50%;border:1px solid rgba(233,230,221,.35);
-  animation:breath 8s ease-in-out infinite}
 #still .ring{position:absolute;bottom:calc(env(safe-area-inset-bottom) + 96px);width:46px;height:46px}
 #still .topic{position:absolute;left:10%;right:10%;top:50%;transform:translateY(-50%);font-size:22px;line-height:1.7;text-align:center;
   opacity:0;transition:opacity 1.4s ease;word-break:auto-phrase;margin:0}
@@ -87,10 +85,7 @@ label{display:block;font-size:15px;color:var(--sub);margin:0 0 6px}
 #camera .hint{font-size:14px;color:rgba(255,255,255,.85)}
 #camera .shutter{width:78px;height:78px;border-radius:50%;border:4px solid #fff;background:rgba(255,255,255,.25);cursor:pointer;padding:0}
 #camera .shutter:active{background:rgba(255,255,255,.6)}
-@keyframes breath{0%,100%{transform:scale(.78);opacity:.25}50%{transform:scale(1);opacity:.6}}
-@media (prefers-reduced-motion:reduce){#still .breath{animation:none;opacity:.4}}
-
-/* ask */
+@media (prefers-reduced-motion:reduce){/* ask */
 .thumb{width:100%;aspect-ratio:3/2;object-fit:cover;border-radius:18px;background:var(--line);display:block}
 .qlabel{font-size:14px;color:var(--sub);margin-top:18px}
 .topics{list-style:none;padding:0;margin:8px 0 6px}
@@ -208,7 +203,6 @@ audio{width:100%;margin-top:6px}
 <!-- 1分間 -->
 <section class="screen" id="still" aria-live="polite">
   <div class="bgimg" id="stillbg"></div>
-  <div class="breath"></div>
   <p class="msg hand" id="stillmsg">しばらく、<br>ここにいてください</p>
   <svg class="ring" viewBox="0 0 46 46" aria-hidden="true">
     <circle cx="23" cy="23" r="20" fill="none" stroke="rgba(233,230,221,.15)" stroke-width="2"/>
@@ -240,16 +234,16 @@ audio{width:100%;margin-top:6px}
     <button class="mic" id="mic" aria-label="話す">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
     </button>
-    <p class="mictext" id="mictext">押して、スマホに話しかけてください</p>
+    <p class="mictext" id="mictext">ボタンを押して、スマホに話しかける</p>
   </div>
   <div class="live" id="live"></div>
   <div id="clips" class="stack" style="margin-top:6px"></div>
   <div class="stack" style="margin-top:16px">
     <div>
-      <label for="words" id="wordslabel">書いて残すこともできます</label>
+      <label for="words" id="wordslabel">直接入力することもできます</label>
       <textarea id="words" placeholder="感じたこと、思い出したこと"></textarea>
     </div>
-    <button class="btn primary wide" id="save">この場所を残す</button>
+    <button class="btn primary wide" id="save">記録を完了する</button>
     <div class="row" style="justify-content:space-between">
       <span></span>
       <button class="link" id="discard">記録しないで戻る</button>
@@ -307,7 +301,7 @@ const CONFIG = {
   bucket: "neko"
 };
 const SHARE = !!(CONFIG.url && CONFIG.key);
-const VERSION = "0.9";
+const VERSION = "0.10";
 const HOME = [37.4946, 141.0003];         // 地図の初期位置（浪江町中心部）
 
 const QUESTIONS = [
@@ -618,10 +612,10 @@ function resetAsk() {
 
   $("words").value = ""; $("live").innerHTML = ""; $("live").classList.remove("on");
   $("clips").innerHTML = "";
-  $("wordslabel").textContent = "書いて残すこともできます";
+  $("wordslabel").textContent = "直接入力することもできます";
   finalText = "";
   $("micwrap").hidden = !canRecord;
-  $("mictext").textContent = "押して、スマホに話しかけてください";
+  $("mictext").textContent = "ボタンを押して、スマホに話しかける";
   $("mic").classList.remove("recording");
 }
 $("mic").onclick = () => recording ? stopRec() : startRec();
@@ -876,7 +870,7 @@ async function loadAll() {
   if (!SHARE) { rows = []; drawAll(); return; }
   try {
     rows = await api("GET", "/rest/v1/spots?select=*&order=ts.asc") || [];
-    $("allinfo").textContent = `${rows.length}こ の石・${new Set(rows.map(r => r.cat)).size}匹の猫（20秒ごとに更新）`;
+    $("allinfo").textContent = `${rows.length}こ の石・${new Set(rows.map(r => r.cat)).size}匹の猫`;
   } catch (e) { $("allinfo").textContent = "読み込めませんでした。電波のよい場所でもう一度開いてください"; }
   drawAll();
 }
