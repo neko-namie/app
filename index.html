@@ -72,7 +72,8 @@ label{display:block;font-size:15px;color:var(--sub);margin:0 0 6px}
 #still .ring{position:absolute;bottom:calc(env(safe-area-inset-bottom) + 96px);width:46px;height:46px}
 #still .skip{position:absolute;right:max(16px,env(safe-area-inset-right));bottom:calc(env(safe-area-inset-bottom) + 24px);
   background:rgba(233,230,221,.12);color:rgba(233,230,221,.8);border:1px solid rgba(233,230,221,.25);border-radius:999px;
-  font:inherit;font-size:14px;min-height:40px;padding:0 16px;cursor:pointer}
+  font:inherit;font-size:14px;min-height:40px;padding:0 16px;cursor:pointer;transition:background .6s,color .6s}
+#still .skip.ready{background:var(--sun);border-color:var(--sun);color:var(--sunInk);font-size:16px;font-weight:700;min-height:48px;padding:0 22px}
 /* カメラ */
 #camera{background:#000;color:#fff;padding:0;position:relative;overflow:hidden}
 #camera canvas,#camera video{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(100vw,150dvh);height:auto;aspect-ratio:3/2;object-fit:cover}
@@ -261,7 +262,7 @@ audio{width:100%;margin-top:6px}
 <section class="screen" id="still" aria-live="polite">
   <div class="bgimg" id="stillbg"></div>
   <div class="stillbox">
-    <p class="msg" id="stillmsg">しばらく、ここにいてください</p>
+    <p class="msg" id="stillmsg">じっと、とどまってみよう</p>
     <ul class="topiclist" id="topiclist"></ul>
   </div>
   <svg class="ring" viewBox="0 0 46 46" aria-hidden="true">
@@ -296,7 +297,6 @@ audio{width:100%;margin-top:6px}
     </button>
     <p class="mictext" id="mictext">ボタンを押して、スマホに話しかける</p>
   </div>
-  <div class="live" id="live"></div>
   <div id="clips" class="stack" style="margin-top:6px"></div>
   <div class="stack" style="margin-top:16px">
     <div>
@@ -375,14 +375,13 @@ const CONFIG = {
   bucket: "neko"
 };
 const SHARE = !!(CONFIG.url && CONFIG.key);
-const VERSION = "0.20";
+const VERSION = "0.21";
 const HOME = [37.49227971796616, 140.98456393696253];   // 地図の初期位置
 
 const QUESTIONS = [
   "何が見える？",
   "地面はどんな感じ？",
-  "どんな音が聞こえる？",
-  "どんな匂いがする？",
+  "どんな音・匂いがする？",
   "どんな記憶を思い出す？",
   "ここでどんな過ごし方をしたい？"
 ];
@@ -698,6 +697,10 @@ function showTopics() {
   if (draft) draft.question = QUESTIONS.join("／");
 }
 $("skip").onclick = () => endStill();
+function minuteDone() {
+  $("skip").textContent = "次に進む"; $("skip").classList.add("ready");
+  try { navigator.vibrate && navigator.vibrate([180, 120, 180]); } catch (e) {}   // 音は鳴らさず、振動だけ
+}
 async function startStill() {
   stillDone = false;
   $("stillbg").style.backgroundImage = ""; $("askimg").removeAttribute("src");
@@ -710,6 +713,7 @@ async function startStill() {
     $("askimg").hidden = false;
     $("stillbg").style.backgroundImage = `url("${url}")`; $("askimg").src = url;
   });
+  $("skip").textContent = "スキップ"; $("skip").classList.remove("ready");
   show("still");
   try { navigator.wakeLock.request("screen").then(w => { wake = w; }, () => {}); } catch (e) {}
   showTopics();
@@ -718,13 +722,12 @@ async function startStill() {
   stillTimer = setInterval(() => {
     const p = Math.min(1, (Date.now() - t0) / (STILL_SEC * 1000));
     arc.setAttribute("stroke-dashoffset", (125.66 * (1 - p)).toFixed(2));
-    if (p >= 1) endStill();
+    if (p >= 1) { clearInterval(stillTimer); minuteDone(); }
   }, 250);
 }
 function endStill() {
   if (stillDone || !draft) return; stillDone = true;
   clearInterval(stillTimer); topicTimers.forEach(clearTimeout); topicTimers = [];
-  try { navigator.vibrate && navigator.vibrate([180, 120, 180]); } catch (e) {}   // 音は鳴らさず、振動だけ
   try { wake && wake.release(); } catch (e) {} wake = null;
   resetAsk(); show("ask");
 }
@@ -739,7 +742,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 function resetAsk() {
 
-  $("words").value = ""; $("live").innerHTML = ""; $("live").classList.remove("on");
+  $("words").value = ""; $("words").readOnly = false; baseText = "";
   $("clips").innerHTML = "";
   $("wordslabel").textContent = "直接入力することもできます";
   finalText = "";
@@ -786,24 +789,30 @@ async function startRec() {
   $("mictext").textContent = "聞いています…（もう一度押すと止まります）";
   startRecog();
 }
+let baseText = "";   // 話しはじめる前に入力欄にあった文字
+function showSpeech(interim) {
+  const add = (finalText + (interim || "")).trim();
+  $("words").value = baseText + (baseText && add ? "\n" : "") + add;
+}
 function startRecog() {
   if (!SR) return;
   try {
     recog = new SR(); recog.lang = "ja-JP"; recog.continuous = true; recog.interimResults = true;
-    $("live").classList.add("on");
+    baseText = $("words").value.trim();
+    $("words").readOnly = true;   // 話している間は、入力欄に文字が直接入っていく
     recog.onresult = ev => {
       let interim = "";
       for (let i = ev.resultIndex; i < ev.results.length; i++) {
         const r = ev.results[i];
         if (r.isFinal) finalText += r[0].transcript + " "; else interim += r[0].transcript;
       }
-      $("live").innerHTML = esc(finalText) + "<i>" + esc(interim) + "</i>";
+      showSpeech(interim);
     };
     recog.onerror = e => { if (e && /not-allowed|service-not-allowed|audio-capture/.test(e.error)) recogFails = 99; else recogFails++; };
     recog.onend = () => {
       // 何度も失敗するときは、文字起こしだけあきらめる（録音は続く）
       if (recording && recogFails < 8) { try { recog.start(); } catch (e) {} }
-      else if (recogFails >= 8) $("live").classList.remove("on");
+      else if (recogFails >= 8) $("words").readOnly = false;
     };
     recog.start();
   } catch (e) { recog = null; }
@@ -819,13 +828,12 @@ async function stopRec() {
   try { recog && recog.stop(); } catch (e) {}
   await Promise.race([recDone || Promise.resolve(), sleep(4000)]);
   await sleep(800);   // 文字起こしの最後の言葉を待つ
-  const t = finalText.trim(); finalText = "";
+  const t = finalText.trim();
+  if (draft === d) { showSpeech(""); $("words").readOnly = false; }   // 途中の文字を確定した文字に置きかえる
+  finalText = "";
   if (t && d && !d.discarded) {
     d.transcript = (d.transcript ? d.transcript + "\n" : "") + t;
-    if (draft === d) {
-      const w = $("words"); w.value = (w.value ? w.value + "\n" : "") + t;
-      $("wordslabel").textContent = "文字にしたもの（直してもOK）";
-    }
+    if (draft === d) $("wordslabel").textContent = "話したこと（直してもOK）";
     d.text = $("words").value.trim(); persist(d);
   }
   if (draft === d) $("mictext").textContent = "録音しました。押すと続けて話せます";
