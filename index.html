@@ -175,7 +175,8 @@ audio{width:100%;margin-top:6px}
 .detail[hidden]{display:none}
 .dhead{display:flex;justify-content:flex-end;position:sticky;top:-14px;z-index:1}
 .dhead button{background:var(--paper);border:1px solid var(--line);border-radius:999px;font:inherit;font-size:15px;min-height:40px;padding:0 16px;cursor:pointer}
-.dtitle{font-size:24px;font-weight:700;line-height:1.35;margin:6px 0 10px}
+.dtitle{font-size:22px;line-height:1.35;margin:6px 0 10px}
+.dtitle .ttlbadge{font-size:22px;padding:6px 14px 6px 12px}
 .dphoto{width:100%;aspect-ratio:3/2;object-fit:cover;border-radius:16px;display:block;background:var(--line)}
 .dmeta{font-size:14px;color:var(--sub);display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:10px}
 .dmeta b{color:var(--ink);font-size:17px}
@@ -198,7 +199,13 @@ audio{width:100%;margin-top:6px}
 .dempty{color:var(--sub);text-align:center;padding:60px 10px}
 @media (min-width:900px){
   #all{padding-bottom:12px}
-  .allwrap{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:18px;padding:0 18px 0 0}
+  .allwrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:18px;padding:0 18px 0 0}
+  #allcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px;align-items:start;max-height:calc(100dvh - 200px);overflow-y:auto;padding-bottom:12px}
+  #allcards>*+*{margin-top:0}
+  .dphoto{max-height:30dvh}
+  .staffmode .dphoto{max-height:22dvh}
+  .dstaff{padding:18px 20px}
+  .dstaff textarea{min-height:120px}
   .detail{position:static;inset:auto;z-index:auto;height:calc(100dvh - 200px);border-radius:18px;border:1px solid var(--line);background:var(--paper);margin-top:12px;padding:16px 20px}
   .detail[hidden]{display:block!important}
   .dhead{display:none}
@@ -212,7 +219,11 @@ audio{width:100%;margin-top:6px}
 .pop .q{color:#6b706c;font-size:12px;margin-top:2px}
 .pop .t{font-size:15px;margin-top:4px;white-space:pre-wrap}
 .pop audio{width:100%;height:36px;margin-top:6px}
-.card .ttl{font-size:18px;font-weight:700;margin-top:6px}
+.ttlbadge{display:inline-flex;align-items:center;gap:6px;background:#fbe9c6;color:#4a3300;border-radius:10px;padding:4px 12px 4px 10px;font-weight:700;line-height:1.4}
+.ttlbadge svg{width:14px;height:14px;flex:none;color:#b07a00}
+.ttlbadge small{font-size:11px;font-weight:700;color:#8a6200;letter-spacing:.02em}
+.card .ttl{font-size:17px;margin:8px 0 2px}
+.card .ttl .ttlbadge{font-size:17px}
 .card{cursor:pointer}
 #list .tabs{padding:0 0 12px}
 #mymapbox{margin:0}
@@ -396,7 +407,7 @@ const CONFIG = {
   bucket: "neko"
 };
 const SHARE = !!(CONFIG.url && CONFIG.key);
-const VERSION = "0.23";
+const VERSION = "0.24";
 const HOME = [37.49227971796616, 140.98456393696253];   // 地図の初期位置
 
 const QUESTIONS = [
@@ -1163,7 +1174,7 @@ function nearestSpot(maxM) {
 $("toall").onclick = () => show("all");
 $("back2").onclick = () => show("walk");
 // スタッフはみんなの記録だけを使う（歩く画面には戻らない）
-if (STAFF) { $("back2").hidden = true; $("resetall").hidden = false; }
+if (STAFF) { $("back2").hidden = true; $("resetall").hidden = false; document.body.classList.add("staffmode"); }
 $("resetall").onclick = async () => {
   if (!(await ask("参加者とスタッフの画面から、これまでの記録をすべて消します（Supabaseのデータは残ります）。リセットしますか？", "リセットする"))) return;
   const t = Date.now();
@@ -1262,7 +1273,7 @@ function drawAll() {
     const n = stones(r.id);
     return `<article class="card" data-open="${esc(r.id)}">${r.photo_path ? `<img src="${pubURL(r.photo_path)}" alt="" loading="lazy">` : ""}<div class="body">
       <div class="meta"><span style="font-size:16px;color:var(--ink)">${swOf(r.cat)}${esc(r.cat || "")}</span><span>${hhmm(r.ts)}</span>${n > 1 ? `<span class="tag">${n}つの石</span>` : ""}</div>
-      ${r.title ? `<p class="ttl">${esc(r.title)}</p>` : ""}
+      ${r.title ? `<p class="ttl"><span class="ttlbadge">${FLAG}<small>タイトル</small>${esc(r.title)}</span></p>` : ""}
       <p class="t">${r.text ? esc(r.text) : '<span class="sub">（言葉なし）</span>'}</p>
     </div></article>`;
   }).join("");
@@ -1301,7 +1312,7 @@ function renderDetail(force) {
   if (!force && sig === openSig) return;   // 変化がなければ描き直さない（再生を止めない）
   openSig = sig;
   $("dbody").innerHTML = `
-    ${sp.title ? `<p class="dtitle">${esc(sp.title)}</p>` : ""}
+    ${sp.title ? `<p class="dtitle"><span class="ttlbadge">${FLAG}${esc(sp.title)}</span></p>` : ""}
     ${sp.photo_path ? `<img class="dphoto" src="${pubURL(sp.photo_path)}" alt="">` : ""}
     <div class="dmeta"><b>${swOf(sp.cat)}${esc(sp.cat || "")}</b><span>${hhmm(sp.ts)}</span></div>
     ${sp.text && !STAFF ? `<p class="dtext">${esc(sp.text)}</p>` : ""}
