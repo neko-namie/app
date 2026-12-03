@@ -412,7 +412,7 @@ const CONFIG = {
   bucket: "neko"
 };
 const SHARE = !!(CONFIG.url && CONFIG.key);
-const VERSION = "0.26";
+const VERSION = "0.27";
 const HOME = [37.49227971796616, 140.98456393696253];   // 地図の初期位置
 
 const QUESTIONS = [
@@ -1278,7 +1278,7 @@ function drawAll() {
     const n = stones(r.id);
     return `<article class="card" data-open="${esc(r.id)}">${r.photo_path ? `<img src="${pubURL(r.photo_path)}" alt="" loading="lazy">` : ""}<div class="body">
       <div class="meta"><span style="font-size:16px;color:var(--ink)">${swOf(r.cat)}${esc(r.cat || "")}</span><span>${hhmm(r.ts)}</span>${n > 1 ? `<span class="tag">${n}つの石</span>` : ""}</div>
-      ${r.title ? `<p class="ttl"><span class="ttlbadge">${FLAG}<small>タイトル</small>${esc(r.title)}</span></p>` : ""}
+      ${r.title ? `<p class="ttl"><span class="ttlbadge">${FLAG}${esc(r.title)}</span></p>` : ""}
       <p class="t">${r.text ? esc(r.text) : '<span class="sub">（言葉なし）</span>'}</p>
     </div></article>`;
   }).join("");
@@ -1330,7 +1330,7 @@ function renderDetail(force) {
     <div class="dmeta"><b>${swOf(sp.cat)}${esc(sp.cat || "")}</b><span>${hhmm(sp.ts)}</span></div>
     ${sp.text && !STAFF ? `<p class="dtext">${esc(sp.text)}</p>` : ""}
     ${audiosHTML(sp)}`;
-  $("dlayers").innerHTML = ls_.length ? `<div class="layers"><h3>重なった記録（${ls_.length}）</h3>${ls_.map(layerHTML).join("")}</div>` : "";
+  $("dlayers").innerHTML = ls_.length ? `<div class="layers">${ls_.map(layerHTML).join("")}</div>` : "";
   $("dlayers").querySelectorAll("[data-deltalk]").forEach(b => b.onclick = async () => {
     if (!(await ask("このコメントを消しますか？"))) return;
     try { await api("DELETE", "/rest/v1/spots?id=eq." + encodeURIComponent(b.dataset.deltalk)); } catch (e) { toast("消せませんでした"); }
