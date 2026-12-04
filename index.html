@@ -168,6 +168,10 @@ audio{width:100%;margin-top:6px}
 .pm b{position:absolute;top:-6px;right:-8px;min-width:22px;height:22px;padding:0 5px;border-radius:6px;background:var(--ink);color:#fff;
   font:700 12px/22px "Zen Kaku Gothic New",sans-serif;text-align:center}
 .basebtn{font:700 13px "Zen Kaku Gothic New",sans-serif;padding:7px 12px;border-radius:8px;border:2px solid rgba(0,0,0,.2);background:#fff;color:var(--ink);cursor:pointer}
+.myacts{display:flex;justify-content:space-between;align-items:center;margin-top:6px}
+.myacts .link{padding-left:0;margin-right:14px}
+#detail .edit textarea{width:100%;min-height:90px}
+#detail .edit .row{margin-top:8px}
 .me{width:16px;height:16px;border-radius:50%;background:#2f7de1;border:3px solid #fff;box-shadow:0 0 0 6px rgba(47,125,225,.25)}
 /* みんなの記録：絞り込み・詳細 */
 .chips{display:flex;gap:6px;overflow-x:auto;padding:12px 22px 0;scrollbar-width:none}
@@ -290,8 +294,7 @@ audio{width:100%;margin-top:6px}
   <p class="sync" id="syncline"></p>
   <p class="sync" id="gpsline"></p>
   <div class="links">
-    <button class="link" id="tolist">じぶんの記録</button>
-    <button class="link" id="toall">みんなの記録</button>
+    <button class="link" id="toall">記録をみる</button>
   </div>
   <input type="file" id="cam" accept="image/*" capture="environment" hidden>
 </section>
@@ -418,7 +421,7 @@ const CONFIG = {
   mapKey: "cb1_5kst_1_c96f5b07676ba0a971f9c141"   // CARTO の地図キー（https://carto.com/basemaps/apikey/ で無料取得）。空なら国土地理院の淡色地図
 };
 const SHARE = !!(CONFIG.url && CONFIG.key);
-const VERSION = "0.40";
+const VERSION = "0.41";
 const HOME = [37.49227971796616, 140.98456393696253];   // 地図の初期位置
 
 const QUESTIONS = [
@@ -630,19 +633,18 @@ async function renderWalk() {
   $("count").textContent = "";
   renderSyncLine();
 }
-$("tolist").onclick = () => show("list");
 
 /* ---------- 撮影 ---------- */
 let draft = null;
-let nativeCam = false, retakeId = null;
+let nativeCam = false, retakeId = null, reopenId = null;
 // 撮り直した写真を、元の記録に差し替える（1分間・話す画面には進まない）
 async function applyRetake(id, src, w, h) {
-  const s = (await allSpots()).find(x => x.id === id); if (!s) { show("list"); return; }
+  const s = (await allSpots()).find(x => x.id === id); if (!s) { show("all"); return; }
   const c = crop32(src, w, h);
   s.raw = await plainBlob(c, c.width, c.height);
   const p = await catPhotos(c, c.width, c.height); s.photo = p.photo; s.thumb = p.thumb;
   s.photoVer = (s.photoVer || 0) + 1; s.synced = false;
-  await persist(s); show("list"); toast("写真を撮り直しました"); syncNow();
+  await persist(s); reopenId = id; show("all"); toast("写真を撮り直しました"); syncNow();
 }
 $("crouch").onclick = () => {
   pendingParent = null; retakeId = null;
@@ -793,7 +795,7 @@ function closeCamera() {
   cancelAnimationFrame(camRAF); clearTimeout(fbTimer);
   if (camStream) camStream.getTracks().forEach(t => t.stop()); camStream = null;
 }
-$("camclose").onclick = () => { closeCamera(); pendingParent = null; const back = retakeId ? "list" : "walk"; retakeId = null; show(back); };
+$("camclose").onclick = () => { closeCamera(); pendingParent = null; const back = retakeId ? "all" : "walk"; retakeId = null; show(back); };
 $("camfallback").onclick = () => { closeCamera(); nativeCam = true; show("walk"); $("cam").value = ""; $("cam").click(); };
 $("shutter").onclick = async () => {
   const v = $("camvideo"); if (!v.videoWidth || shooting) return;
@@ -802,7 +804,7 @@ $("shutter").onclick = async () => {
     const id = retakeId; retakeId = null;
     const snap = document.createElement("canvas"); snap.width = v.videoWidth; snap.height = v.videoHeight; snap.getContext("2d").drawImage(v, 0, 0);
     closeCamera();
-    try { await applyRetake(id, snap, snap.width, snap.height); } catch (e) { toast("撮り直せませんでした"); show("list"); }
+    try { await applyRetake(id, snap, snap.width, snap.height); } catch (e) { toast("撮り直せませんでした"); show("all"); }
     return;
   }
   draft = newDraft();
@@ -1210,7 +1212,7 @@ async function markSynced(s, rev0, up) {
 }
 async function syncNow() {
   if (!SHARE || syncing) return;
-  syncing = true;
+  syncing = true; let sentAny = false;
   try {
     const spots = await allSpots();
     const todo = spots.filter(s => !s.synced && s.done !== false);
@@ -1247,13 +1249,14 @@ async function syncNow() {
           } else throw e;
         }
         await markSynced(s, rev0, up);
-        pending--;
+        pending--; sentAny = true;
       } catch (e) { lastErr = true; lastErrMsg = e && e.name === "AbortError" ? "時間切れ" : String(e && e.message || e); break; }
     }
   } catch (e) { lastErr = true; }
   syncing = false; renderSyncLine();
   if (resetAt) purgeOld();
   if (current === "list") renderList();   // 変化がなければ描き直さない（renderList側で判断）
+  if (current === "all" && sentAny) loadAll();   // 送れた記録の「まだ送れていません」を消す
   flushHides();
 }
 function renderSyncLine() {
@@ -1290,6 +1293,25 @@ function applyReset(all) {
   }
   return all.filter(r => r.kind !== "reset" && r.ts >= resetAt);
 }
+// 自分のスマホにある記録も、まだ送れていなくても「記録をみる」に出す（写真はスマホの中のものを使う）
+let localUrls = [];
+const isMine = r => !STAFF && r && r.device === DEVICE && r.kind !== "talk";
+async function mergeLocal(server) {
+  if (STAFF) return server;
+  let mine = []; try { mine = (await visibleSpots()).filter(x => x.done !== false && !(draft && draft.id === x.id)); } catch (e) {}
+  localUrls.splice(0).forEach(u => URL.revokeObjectURL(u));
+  const out = server.map(r => Object.assign({}, r));
+  for (const m of mine) {
+    let r = out.find(x => x.id === m.id);
+    if (r && m.synced) continue;   // 送れているものはサーバーの内容をそのまま使う
+    if (!r) { r = { id: m.id, device: DEVICE, cat: m.cat, ts: m.ts, lat: m.lat, lng: m.lng, color: m.color, pattern: m.pattern, parent_id: m.parent_id || null, kind: m.kind || "walk", title: null, photo_path: null }; out.push(r); }
+    r.text = m.text || ""; r._unsent = !m.synced; r._ver = m.photoVer || 0;
+    const b = m.thumb || m.photo; if (b) { r._img = URL.createObjectURL(b); localUrls.push(r._img); }
+  }
+  return out.sort((a, b) => a.ts - b.ts);
+}
+// ピン・一覧・詳細の写真（スマホの中の写真があればそちらを使う）
+const rowImg = r => r._img ? `<img src="${r._img}" alt="">` : imgHTML(r.photo_path);
 const spotsOf = () => rows.filter(r => !r.parent_id);
 const layersOf = id => rows.filter(r => r.parent_id === id).sort((a, b) => a.ts - b.ts);
 const hhmm = ts => new Date(ts).toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" });
@@ -1358,9 +1380,9 @@ async function pullTextEdits(list) {
     if (r && (r.text || "") !== (m.text || "")) { m.text = r.text || ""; try { await putSpot(plain(m)); } catch (e) {} }
   }
 }
-let loadSeq = 0, loadApplied = 0;
+let loadSeq = 0, loadApplied = 0, serverRows = rows;
 async function loadAll() {
-  if (!SHARE) { rows = []; lastSig = ""; drawAll(); return; }
+  if (!SHARE) { rows = await mergeLocal([]); lastSig = ""; drawAll(); reopen(); return; }
   let offline = false;
   const seq = ++loadSeq;
   try {
@@ -1370,19 +1392,28 @@ async function loadAll() {
     applyHides(raw);   // 消された記録を覚える
     rows = applyReset(raw).filter(r => r.kind !== "hide" && !isHidden(r));
     ls.set("rows", JSON.stringify(rows));
+    serverRows = rows;
     if (!STAFF) pullTextEdits(rows);
     // 圏外でも見られるよう、スポットの写真を先に読み込んでおく
     prefetchPhotos();
   } catch (e) { offline = true; }
+  if (seq >= loadApplied) rows = await mergeLocal(serverRows.filter(r => !isHidden(r)));
   const sp = spotsOf();
   $("allinfo").textContent = (offline ? "電波がないため、前に読み込んだ記録を表示しています。" : "")
     + `${sp.length}個のスポット・${new Set(rows.filter(r => r.kind !== "talk").map(r => r.cat)).size}匹の猫`;
   // 再生中の音声や開いている詳細を閉じないよう、変化があったときだけ描き直す
-  const sig = JSON.stringify(rows.map(r => [r.id, r.text, r.photo_path, r.audio_path, r.lat, r.lng, r.cat, r.title, r.parent_id, r.color, r.pattern]));
-  if (sig === lastSig) return;
+  const sig = JSON.stringify(rows.map(r => [r.id, r.text, r.photo_path, r.audio_path, r.lat, r.lng, r.cat, r.title, r.parent_id, r.color, r.pattern, r._unsent, r._ver]));
+  if (sig === lastSig) { reopen(); return; }
   lastSig = sig;
   drawAll();
   if (current === "walk") renderWalk();
+  reopen();
+}
+// 写真を撮り直して戻ってきたら、その記録を開き直す
+function reopen() {
+  if (!reopenId || current !== "all") return;
+  const id = reopenId; reopenId = null;
+  const r = rows.find(x => x.id === id); if (r) openDetail(r.parent_id || r.id);
 }
 // 猫の名前から、その猫の色と柄を探す（コメントの名前にも使う）
 function styleOf(name) { const r = rows.slice().reverse().find(x => x.cat === name && x.color); return r ? [r.color, r.pattern] : [null, null]; }
@@ -1422,7 +1453,7 @@ function drawAll() {
     shown.filter(r => r.lat != null && r.lng != null).forEach(r => {
       const n = stones(r.id);
       const icon = L.divIcon({ className: "", iconSize: [52, 62], iconAnchor: [26, 61],
-        html: `<div class="pm${r.title ? " titled" : ""}"${r.color ? ` style="--c:${coatOf(r.color).c}"` : ""}><div class="ph"><span>${imgHTML(r.photo_path)}</span></div>${n > 1 ? `<b>${n}</b>` : ""}</div>` });
+        html: `<div class="pm${r.title ? " titled" : ""}"${r.color ? ` style="--c:${coatOf(r.color).c}"` : ""}><div class="ph"><span>${rowImg(r)}</span></div>${n > 1 ? `<b>${n}</b>` : ""}</div>` });
       L.marker([r.lat, r.lng], { icon, zIndexOffset: r.title ? 1000 : 0 }).on("click", () => openDetail(r.id)).addTo(layer);
       pts.push([r.lat, r.lng]);
     });
@@ -1434,7 +1465,7 @@ function drawAll() {
   if (!shown.length) box.innerHTML = '<p class="empty">まだスポットはありません</p>';
   else box.innerHTML = shown.slice().sort((a, b) => (b.title ? 1 : 0) - (a.title ? 1 : 0) || b.ts - a.ts).map(r => {
     const n = stones(r.id);
-    return `<article class="card" data-open="${esc(r.id)}">${imgHTML(r.photo_path)}<div class="body">
+    return `<article class="card" data-open="${esc(r.id)}">${rowImg(r)}<div class="body">
       <div class="meta"><span style="font-size:16px;color:var(--ink)">${swOf(r.cat)}${esc(r.cat || "")}</span><span>${hhmm(r.ts)}</span>${[...new Set(layersOf(r.id).map(l => l.cat).filter(Boolean))].map(c => `<span class="tag">${esc(c)}</span>`).join("")}</div>
       ${r.title ? `<p class="ttl"><span class="ttlbadge">${esc(r.title)}</span></p>` : ""}
       <p class="t">${r.text ? esc(r.text) : '<span class="sub">（言葉なし）</span>'}</p>
@@ -1453,14 +1484,18 @@ function updateMe() {
 function audiosHTML(r) { return ""; }   // 音声は保存するが、画面では再生しない
 const KIND = { talk: "コメント", revisit: "重ね", walk: "記録" };
 function layerHTML(r) {
-  return `<div class="layer">
-    <div class="lmeta"><b>${swOf(r.cat)}${esc(r.cat || "")}</b>
+  const mine = isMine(r);
+  return `<div class="layer" data-lid="${esc(r.id)}">
+    <div class="lmeta"><b>${swOf(r.cat)}${esc(r.cat || "")}</b>${r._unsent ? '<span class="tag">まだ送れていません</span>' : ""}
       ${STAFF ? `<button class="link" data-deltalk="${esc(r.id)}" style="padding:0 0 0 8px;min-height:0">消す</button>` : ""}</div>
-    ${imgHTML(r.photo_path)}
-    ${r.text ? `<p class="t">${esc(r.text)}</p>` : ""}
+    ${rowImg(r)}
+    ${r.text ? `<p class="t">${esc(r.text)}</p>` : (mine ? '<p class="t sub">（言葉なし）</p>' : "")}
+    ${mine ? myActs(r) : ""}
     ${audiosHTML(r)}
   </div>`;
 }
+// 自分の記録だけに出す操作
+const myActs = r => `<div class="myacts"><span><button class="link" data-myedit="${esc(r.id)}">文字を直す</button>${!r.parent_id && (r.photo_path || r._img) ? `<button class="link" data-myretake="${esc(r.id)}">写真を撮り直す</button>` : ""}</span><button class="link" data-mydel="${esc(r.id)}">消す</button></div>`;
 function openDetail(id) {
   openId = id; openSig = "";
   $("detail").hidden = false;
@@ -1480,15 +1515,25 @@ function renderDetail(force) {
   if (!sp) { $("dbody").innerHTML = '<p class="dempty">地図のピンを押すと、ここに表示されます</p>'; $("dlayers").innerHTML = ""; $("dstaff").hidden = true; $("drevisit").hidden = true; return; }
   const ls_ = layersOf(sp.id);
   const sig = JSON.stringify([sp, ls_]);
-  if (!force && sig === openSig) return;   // 変化がなければ描き直さない（再生を止めない）
+  if (!force && (sig === openSig || $("detail").querySelector(".edit"))) return;   // 文字を直している途中は描き直さない   // 変化がなければ描き直さない（再生を止めない）
   openSig = sig;
   $("dbody").innerHTML = `
     ${sp.title ? `<p class="dtitle"><span class="ttlbadge">${esc(sp.title)}</span></p>` : ""}
-    ${sp.photo_path ? `<img class="dphoto" src="${pubURL(sp.photo_path)}" alt="">` : ""}
-    <div class="dmeta"><b>${swOf(sp.cat)}${esc(sp.cat || "")}</b><span>${hhmm(sp.ts)}</span></div>
-    ${sp.text && !STAFF ? `<p class="dtext">${esc(sp.text)}</p>` : ""}
+    ${sp._img ? `<img class="dphoto" src="${sp._img}" alt="">` : sp.photo_path ? `<img class="dphoto" src="${pubURL(sp.photo_path)}" alt="">` : ""}
+    <div class="dmeta"><b>${swOf(sp.cat)}${esc(sp.cat || "")}</b><span>${hhmm(sp.ts)}</span>${sp._unsent ? '<span class="tag">まだ送れていません</span>' : ""}</div>
+    ${STAFF ? "" : sp.text ? `<p class="dtext">${esc(sp.text)}</p>` : isMine(sp) ? '<p class="dtext sub">（言葉なし）</p>' : ""}
+    ${isMine(sp) ? myActs(sp) : ""}
     ${audiosHTML(sp)}`;
+  $("detail").querySelectorAll("[data-myedit]").forEach(b => b.onclick = () => editMine(b.dataset.myedit, b));
+  $("detail").querySelectorAll("[data-myretake]").forEach(b => b.onclick = () => {
+    retakeId = b.dataset.myretake; pendingParent = null;
+    if (nativeCam) { $("cam").value = ""; $("cam").click(); return; }
+    openCamera();
+  });
+  $("detail").querySelectorAll("[data-mydel]").forEach(b => b.onclick = () => delMine(b.dataset.mydel));
   $("dlayers").innerHTML = ls_.length ? `<div class="layers">${ls_.map(layerHTML).join("")}</div>` : "";
+  $("dlayers").querySelectorAll("[data-myedit]").forEach(b => b.onclick = () => editMine(b.dataset.myedit, b));
+  $("dlayers").querySelectorAll("[data-mydel]").forEach(b => b.onclick = () => delMine(b.dataset.mydel));
   $("dlayers").querySelectorAll("[data-deltalk]").forEach(b => b.onclick = async () => {
     if (!(await ask("これを画面から消しますか？（Supabaseのデータは残ります）", "消す"))) return;
     try { await hideRecord(b.dataset.deltalk); } catch (e) { toast("電波が戻ったら、全員の画面からも消えます"); }
@@ -1500,6 +1545,34 @@ function renderDetail(force) {
     if (document.activeElement !== $("dmaintext")) $("dmaintext").value = sp.text || "";
   }
   $("drevisit").hidden = STAFF || !SHARE;   // 参加者はいつでも重ねられる
+}
+// 自分の記録の文字を直す（スマホの記録を直して送り直す）
+function editMine(id, btn) {
+  const r = rows.find(x => x.id === id); if (!r || $("detail").querySelector(".edit")) return;
+  const box = btn.closest(".layer") || $("dbody");
+  const t = box.querySelector(".dtext, .t");
+  const ed = document.createElement("div"); ed.className = "edit";
+  ed.innerHTML = `<textarea></textarea><div class="row"><button class="btn ghost">やめる</button><button class="btn primary">保存</button></div>`;
+  ed.querySelector("textarea").value = r.text || "";
+  if (t) t.replaceWith(ed); else btn.closest(".myacts").before(ed);
+  ed.querySelector("textarea").focus();
+  ed.querySelector(".ghost").onclick = () => { ed.remove(); renderDetail(true); };
+  ed.querySelector(".primary").onclick = async () => {
+    const text = ed.querySelector("textarea").value.trim();
+    const m = (await allSpots()).find(x => x.id === id);
+    if (m) { m.text = text; m.synced = false; await persist(m); syncNow(); }
+    else if (SHARE && !(await patchSpot(id, { text: text || null }))) return;
+    r.text = text; ed.remove(); toast("文字を直しました");
+    lastSig = ""; drawAll(); renderDetail(true); loadAll();
+  };
+}
+async function delMine(id) {
+  if (!(await ask("この記録を消しますか？みんなの画面からも消えます。", "消す"))) return;
+  if (SHARE) { try { await hideRecord(id); } catch (e) { toast("電波が戻ったら、みんなの画面からも消えます"); } }
+  else { hiddenIds.add(id); ls.set("hidden", JSON.stringify([...hiddenIds])); }
+  try { await delSpot(id); } catch (e) {}
+  if (openId === id) { openId = null; $("detail").hidden = true; }
+  rows = rows.filter(r => !isHidden(r)); lastSig = ""; drawAll(); renderDetail(true); renderWalk(); loadAll();
 }
 $("dclose").onclick = () => { $("detail").hidden = true; openId = null; };
 async function patchSpot(id, data) {
