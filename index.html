@@ -7,8 +7,8 @@
 <title>猫になって歩く</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" rel="stylesheet" crossorigin="anonymous" media="print" onload="this.media='all'">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" crossorigin="anonymous" media="print" onload="this.media='all'">
 <style>
 /* VOICE: しずかで、やさしい。急かさない。
    IDEA: ポケットに入れた野帳。記録するたびに小石をひとつ積む（「かわりゆく景色で石をつむ」）
@@ -157,7 +157,8 @@ audio{width:100%;margin-top:6px}
 #mapbox,#mymapbox{position:relative;z-index:0;isolation:isolate;height:calc(100dvh - 240px);min-height:340px;margin:0 12px;border-radius:12px;overflow:hidden;background:#dcdad2}
 #allcards{padding:0 22px}
 .allinfo{font-size:13px;color:var(--sub);padding:8px 22px 0}
-.pm{width:46px;height:46px;border-radius:50%;border:3px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.35);background:#9a9d97 center/cover;position:relative}
+.pm{width:46px;height:46px;border-radius:50%;border:3px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.35);background:#9a9d97;position:relative}
+.pm img{width:100%;height:100%;object-fit:cover;border-radius:50%;display:block}
 .leaflet-container .leaflet-tile-container img.leaflet-tile{width:256.5px!important;height:256.5px!important}
 .pm.titled{box-shadow:0 0 0 4px rgba(242,182,50,.75),0 2px 8px rgba(0,0,0,.35)}
 .pm i svg{width:12px;height:12px;display:block;margin:5px auto 0}
@@ -405,7 +406,7 @@ audio{width:100%;margin-top:6px}
 <div class="dlg" id="dlg"><div class="box"><p id="dlgmsg"></p><div class="row"><button class="btn ghost" id="dlgno">やめる</button><button class="btn primary" id="dlgyes">はい</button></div></div></div>
 <div class="toast" id="toast"></div>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js" crossorigin="anonymous" defer onload="window.__leafletReady && window.__leafletReady()"></script>
 <script>
 {
 /* ===== 設定：Supabaseのプロジェクトを作ったら、ここに2つ貼る ===== */
@@ -415,7 +416,7 @@ const CONFIG = {
   bucket: "neko"
 };
 const SHARE = !!(CONFIG.url && CONFIG.key);
-const VERSION = "0.31";
+const VERSION = "0.32";
 const HOME = [37.49227971796616, 140.98456393696253];   // 地図の初期位置
 
 const QUESTIONS = [
@@ -454,8 +455,10 @@ async function tx(mode, fn) {
 const putSpot = sp => tx("readwrite", s => s.put(sp));
 // 端末に保存できないとき（プライベートブラウズ等）の予備の置き場
 const memQueue = [];
-const plain = d => { const o = Object.assign({}, d); delete o.photoReady; return o; };
+const plain = d => { const o = Object.assign({}, d); delete o.photoReady; delete o._t; return o; };
+// 記録を変えたら rev（版）を進める。送信が終わったとき、送信中に変更がなかったかを rev で確かめる
 async function persist(d) {
+  d.rev = (d.rev || 0) + 1;
   try { await putSpot(plain(d)); return true; }
   catch (e) { const i = memQueue.findIndex(x => x.id === d.id); if (i >= 0) memQueue[i] = d; else memQueue.push(d); return false; }
 }
@@ -473,13 +476,29 @@ async function purgeOld() {
 }
 // 記録を画面から消す（Supabaseには「消した」という行を1つ足すだけ）
 async function hideRecord(id) {
-  await api("POST", "/rest/v1/spots", [{ id: "hide-" + id + "-" + Date.now(), device: STAFF ? "staff" : DEVICE, ts: Date.now(), kind: "hide", parent_id: id }], { Prefer: "return=minimal" });
   hiddenIds.add(id); ls.set("hidden", JSON.stringify([...hiddenIds]));
+  try {
+    await api("POST", "/rest/v1/spots", [{ id: "hide-" + id, device: STAFF ? "staff" : DEVICE, ts: Date.now(), kind: "hide", parent_id: id }], { Prefer: "resolution=merge-duplicates,return=minimal" });
+  } catch (e) {
+    // 送れなかったら覚えておき、電波が戻ったら送り直す
+    const q = JSON.parse(ls.get("hideQueue") || "[]"); if (!q.includes(id)) q.push(id); ls.set("hideQueue", JSON.stringify(q));
+    throw e;
+  }
+}
+async function flushHides() {
+  if (!SHARE) return;
+  let q = []; try { q = JSON.parse(ls.get("hideQueue") || "[]"); } catch (e) {}
+  for (const id of q.slice()) {
+    try {
+      await api("POST", "/rest/v1/spots", [{ id: "hide-" + id, device: STAFF ? "staff" : DEVICE, ts: Date.now(), kind: "hide", parent_id: id }], { Prefer: "resolution=merge-duplicates,return=minimal" });
+      q = q.filter(x => x !== id); ls.set("hideQueue", JSON.stringify(q));
+    } catch (e) { break; }
+  }
 }
 function applyHides(all) {
   let changed = false;
   for (const r of all) if (r.kind === "hide" && r.parent_id && !hiddenIds.has(r.parent_id)) { hiddenIds.add(r.parent_id); changed = true; }
-  if (changed) { ls.set("hidden", JSON.stringify([...hiddenIds])); purgeOld(); if (current === "list") renderList(); }
+  if (changed) { ls.set("hidden", JSON.stringify([...hiddenIds])); purgeOld(); if (current === "list") renderList(); if (current === "walk") renderWalk(); }
   return all.filter(r => r.kind !== "hide" && !isHidden(r));
 }
 const allSpots = async () => {
@@ -497,7 +516,7 @@ function show(id) {
   current = id; window.scrollTo(0, 0);
   const ver = document.getElementById("ver"); if (ver) ver.hidden = id !== "start";   // 版の番号は最初の画面だけ
   if (id === "walk") renderWalk();
-  if (id === "list") renderList();
+  if (id === "list") renderList(true);
   if (id === "all") openAll();
   if (id !== "all") { const d = $("detail"); if (d && window.innerWidth < 900) d.hidden = true; }
 }
@@ -617,7 +636,7 @@ async function applyRetake(id, src, w, h) {
   const s = (await allSpots()).find(x => x.id === id); if (!s) { show("list"); return; }
   const c = crop32(src, w, h);
   s.raw = await plainBlob(c, c.width, c.height);
-  s.photo = await renderBlob(c, c.width, c.height);
+  const p = await catPhotos(c, c.width, c.height); s.photo = p.photo; s.thumb = p.thumb;
   s.photoVer = (s.photoVer || 0) + 1; s.synced = false;
   await persist(s); show("list"); toast("写真を撮り直しました"); syncNow();
 }
@@ -636,8 +655,8 @@ $("cam").onchange = async () => {
   try {
     const img = await loadImage(f), c = crop32(img, img.naturalWidth, img.naturalHeight);
     draft.raw = await plainBlob(c, c.width, c.height);
-    if (catMode) { draft.photo = await renderBlob(c, c.width, c.height); draft.catview = true; }
-    else { draft.photo = draft.raw; draft.raw = null; }
+    if (catMode) { const p = await catPhotos(c, c.width, c.height); draft.photo = p.photo; draft.thumb = p.thumb; draft.catview = true; }
+    else { draft.photo = draft.raw; draft.raw = null; draft.thumb = await thumbBlob(c, c.width, c.height); }
   } catch (e) { try { draft.photo = await shrink(f, 1600); } catch (e2) { draft.photo = f; } }
   locate(draft);
   persist(draft);
@@ -670,8 +689,9 @@ void main(){
   c*=1.-.28*per*per;
   gl_FragColor=vec4(c,1.);
 }`;
-function makeRenderer(canvas) {
-  const gl = canvas.getContext("webgl", { preserveDrawingBuffer: true, premultipliedAlpha: false });
+function makeRenderer(canvas, keep) {
+  // keep：描いた絵を残す（写真を書き出す側だけ。画面の映像は残さないほうが軽い）
+  const gl = canvas.getContext("webgl", { preserveDrawingBuffer: !!keep, premultipliedAlpha: false, antialias: false });
   if (!gl) return null;
   const sh = (t, src) => { const x = gl.createShader(t); gl.shaderSource(x, src); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(x)); return x; };
   const pr = gl.createProgram();
@@ -699,7 +719,7 @@ const fit = (w, h, max) => { const k = Math.min(1, max / Math.max(w, h)); return
 let capCanvas = null, capRender = null;
 function renderBlob(src, w, h) {
   const [W, H] = fit(w, h, 1600);
-  if (!capCanvas || lost(capRender)) { capCanvas = document.createElement("canvas"); try { capRender = makeRenderer(capCanvas); } catch (e) { capRender = null; } }
+  if (!capCanvas || lost(capRender)) { capCanvas = document.createElement("canvas"); try { capRender = makeRenderer(capCanvas, true); } catch (e) { capRender = null; } }
   if (!capRender) return plainBlob(src, w, h);
   capRender(src, W, H, true);
   return new Promise((res, rej) => capCanvas.toBlob(b => b ? res(b) : rej(new Error("toBlob")), "image/jpeg", 0.88));
@@ -718,7 +738,19 @@ function crop32(src, sw, sh) {
   c.getContext("2d").drawImage(src, (sw - w) / 2, (sh - h) / 2, w, h, 0, 0, W, H);
   return c;
 }
-const loadImage = f => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(f); });
+const loadImage = f => new Promise((res, rej) => { const i = new Image(), u = URL.createObjectURL(f); i.onload = () => { URL.revokeObjectURL(u); res(i); }; i.onerror = e => { URL.revokeObjectURL(u); rej(e); }; i.src = u; });
+function thumbBlob(src, w, h) {
+  const k = 360 / Math.max(w, h), c = document.createElement("canvas");
+  c.width = Math.round(w * k); c.height = Math.round(h * k);
+  c.getContext("2d").drawImage(src, 0, 0, c.width, c.height);
+  return new Promise(res => c.toBlob(b => res(b), "image/jpeg", 0.8));
+}
+// 猫の目の写真と、その小さな写真をつくる
+async function catPhotos(src, W, H) {
+  const photo = await renderBlob(src, W, H);
+  const thumb = (capRender && capCanvas) ? await thumbBlob(capCanvas, capCanvas.width, capCanvas.height) : await thumbBlob(src, W, H);
+  return { photo, thumb };
+}
 
 let camStream = null, camRender = null, camRAF = 0, shooting = false, camOpening = false, fbTimer = null;
 function camFailed() {
@@ -744,9 +776,10 @@ async function openCamera() {
   $("camhint").textContent = retakeId ? "撮り直す写真を撮ってください" : "しゃがんで、低いところから";
   clearTimeout(fbTimer); fbTimer = setTimeout(() => { if (current === "camera" && !v.videoWidth) $("camfallback").hidden = false; }, 4000);
   show("camera");
-  const loop = () => {
+  let lastDraw = 0;
+  const loop = now => {
     if (current !== "camera") return;
-    if (v.videoWidth && camRender) { const [w, h] = fit(v.videoWidth, v.videoHeight, 900); camRender(v, w, h, catMode); }
+    if (v.videoWidth && camRender && (!now || now - lastDraw > 30)) { lastDraw = now || 0; const [w, h] = fit(v.videoWidth, v.videoHeight, 720); camRender(v, w, h, catMode); }
     camRAF = requestAnimationFrame(loop);
   };
   if (!camRender) v.style.opacity = 1;
@@ -776,7 +809,8 @@ $("shutter").onclick = async () => {
   locate(d);
   d.photoReady = (async () => {
     d.raw = await plainBlob(snap, W, H);
-    if (useCat) { d.photo = await renderBlob(snap, W, H); d.catview = true; } else { d.photo = d.raw; d.raw = null; }
+    if (useCat) { const p = await catPhotos(snap, W, H); d.photo = p.photo; d.thumb = p.thumb; d.catview = true; }
+    else { d.photo = d.raw; d.raw = null; d.thumb = await thumbBlob(snap, W, H); }
   })().catch(() => {});
   d.photoReady.then(() => { if (!d.discarded) persist(d); });
   startStill();
@@ -832,13 +866,15 @@ function minuteDone() {
   $("skip").textContent = "次に進む"; $("skip").classList.add("ready");
   try { navigator.vibrate && navigator.vibrate([180, 120, 180]); } catch (e) {}   // 音は鳴らさず、振動だけ
 }
+let stillURL = "";
 async function startStill() {
   stillDone = false;
+  if (stillURL) { URL.revokeObjectURL(stillURL); stillURL = ""; }
   $("stillbg").style.backgroundImage = ""; $("askimg").removeAttribute("src");
   const d = draft;
   Promise.resolve(d.photoReady).then(() => {
     let url = "";
-    if (d.photo) url = URL.createObjectURL(d.photo);
+    if (d.photo) url = stillURL = URL.createObjectURL(d.photo);
     else if (d.parent_id && pendingParent && pendingParent.photo) url = pubURL(pendingParent.photo);   // 重ねるときは元のスポットの写真
     if (!url) { $("askimg").hidden = true; return; }
     $("askimg").hidden = false;
@@ -949,7 +985,9 @@ function startRecog() {
   } catch (e) { recog = null; }
 }
 // 録音を止めて、音声と文字起こしが確実に残るまで待つ
-async function stopRec() {
+let stopP = null;
+function stopRec() { if (!recording) return stopP || Promise.resolve(); stopP = doStopRec().finally(() => { stopP = null; }); return stopP; }
+async function doStopRec() {
   if (!recording) return;
   const d = draft;
   recording = false; clearInterval(recTimer);
@@ -975,7 +1013,7 @@ $("save").onclick = async () => {
   saving = true; $("save").disabled = true;
   try {
     const d = draft;
-    if (recording) await stopRec();
+    if (recording || stopP) await stopRec();
     while (micBusy) await sleep(100);
     d.text = $("words").value.trim();
     if (d.photoReady) { await Promise.race([d.photoReady, sleep(15000)]); delete d.photoReady; }
@@ -986,7 +1024,9 @@ $("save").onclick = async () => {
   } finally { saving = false; $("save").disabled = false; }
 };
 $("discard").onclick = async () => {
+  if (saving) return;
   if (!(await ask("この場所は記録せずに戻りますか？"))) return;
+  if (saving) return;
   const d = draft; if (!d) return;
   d.discarded = true;
   if (recording) await stopRec();
@@ -1021,7 +1061,7 @@ function drawMyMap(items) {
   const pts = [];
   items.forEach(({ s, img, aus, time }) => {
     if (s.lat == null || s.lng == null) return;
-    const icon = L.divIcon({ className: "", iconSize: [46, 46], iconAnchor: [23, 23], html: `<div class="pm" style="background-image:url('${img}');border-color:${coatOf(s.color || coat).c}"></div>` });
+    const icon = L.divIcon({ className: "", iconSize: [46, 46], iconAnchor: [23, 23], html: `<div class="pm" style="border-color:${coatOf(s.color || coat).c}">${img ? `<img src="${img}" alt="">` : ""}</div>` });
     const pop = `<div class="pop">${img ? `<img src="${img}" alt="">` : ""}<div class="c">${time}</div>
       <div class="t">${esc(s.text || "")}</div></div>`;
     L.marker([s.lat, s.lng], { icon }).bindPopup(pop, { maxWidth: 240 }).addTo(mylayer);
@@ -1031,13 +1071,18 @@ function drawMyMap(items) {
   const noPos = items.filter(x => x.s.lat == null).length;
   $("mymapnote").textContent = noPos ? `位置がとれなかった記録が${noPos}つあります（一覧で見られます）` : "";
 }
-async function renderList() {
-  urls.splice(0).forEach(u => URL.revokeObjectURL(u));
-  let spots = []; try { spots = await visibleSpots(); } catch (e) {}
+let listSig = "";
+async function renderList(force) {
   const box = $("cards");
+  if (!force && box.querySelector(".edit")) return;   // 文字を直している途中は描き直さない
+  let spots = []; try { spots = await visibleSpots(); } catch (e) {}
+  const sig = JSON.stringify(spots.map(s => [s.id, s.text, s.synced, s.photoVer || 0, s.lat]));
+  if (!force && sig === listSig && box.children.length) return;   // 変化がなければそのまま（地図の拡大も保つ）
+  listSig = sig;
+  urls.splice(0).forEach(u => URL.revokeObjectURL(u));
   setMyTab(mytab);
   const items = spots.map(s => {
-    const img = s.photo ? URL.createObjectURL(s.photo) : ""; if (img) urls.push(img);
+    const b = s.thumb || s.photo, img = b ? URL.createObjectURL(b) : ""; if (img) urls.push(img);
     const aus = [];
     const time = new Date(s.ts).toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" });
     return { s, img, aus, time };
@@ -1057,10 +1102,10 @@ async function renderList() {
     ed.innerHTML = `<textarea></textarea><div class="row"><button class="btn ghost">やめる</button><button class="btn primary">保存</button></div>`;
     ed.querySelector("textarea").value = sp.text || "";
     t.replaceWith(ed); ed.querySelector("textarea").focus();
-    ed.querySelector(".ghost").onclick = () => renderList();
+    ed.querySelector(".ghost").onclick = () => renderList(true);
     ed.querySelector(".primary").onclick = async () => {
       sp.text = ed.querySelector("textarea").value.trim(); sp.synced = false;
-      await persist(sp); toast("文字を直しました"); renderList(); syncNow();
+      await persist(sp); toast("文字を直しました"); renderList(true); syncNow();
     };
   });
   box.querySelectorAll("[data-retake]").forEach(b => b.onclick = () => {
@@ -1070,9 +1115,9 @@ async function renderList() {
   });
   box.querySelectorAll("[data-del]").forEach(b => b.onclick = async () => {
     if (await ask("この記録を消しますか？みんなの記録からも消えます。")) {
-      if (SHARE) { try { await hideRecord(b.dataset.del); } catch (e) { toast("電波がないため、みんなの記録からはまだ消えていません"); } }
-      hiddenIds.add(b.dataset.del); ls.set("hidden", JSON.stringify([...hiddenIds]));
-      await delSpot(b.dataset.del); renderList();
+      if (SHARE) { try { await hideRecord(b.dataset.del); } catch (e) { toast("電波が戻ったら、みんなの記録からも消えます"); } }
+      else { hiddenIds.add(b.dataset.del); ls.set("hidden", JSON.stringify([...hiddenIds])); }
+      await delSpot(b.dataset.del); renderList(true);
     }
   });
 }
@@ -1103,7 +1148,10 @@ async function upFile(path, blob) {
   }, 90000);
   if (!r.ok) throw new Error("upload " + r.status);
 }
-const pubURL = p => p ? `${CONFIG.url}/storage/v1/object/public/${CONFIG.bucket}/${encodeURIComponent(p)}` : "";
+const pubURL = p => p ? `${CONFIG.url}/storage/v1/object/public/${CONFIG.bucket}/${encodeURIComponent(p).replace(/'/g, "%27")}` : "";
+// 小さな写真（ピンと一覧用）。古い記録には無いので、読めなければ元の写真を使う
+const thumbURL = p => p ? pubURL(String(p).replace(/\.jpg$/i, "-t.jpg")) : "";
+const imgHTML = (p, cls) => p ? `<img${cls ? ` class="${cls}"` : ""} src="${thumbURL(p)}" alt="" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='${pubURL(p)}'">` : "";
 const clipsOf = s => s.audios || (s.audio ? [{ blob: s.audio, type: s.audioType || "" }] : []);
 const audioPaths = r => String(r.audio_path || "").split(",").filter(Boolean);
 const audioExt = t => /mp4|m4a/.test(t) ? "m4a" : /aac/.test(t) ? "aac" : /ogg/.test(t) ? "ogg" : "webm";
@@ -1112,6 +1160,17 @@ let DEVICE = ls.get("device");
 if (!DEVICE) { DEVICE = Math.random().toString(36).slice(2, 10); ls.set("device", DEVICE); }
 
 let syncing = false, pending = 0, lastErr = false, lastErrMsg = "", oldDB = false;
+// 送信が終わった記録に印をつける。送信中に文字や写真が変わっていたら、印はつけず次の送信に回す
+async function markSynced(s, rev0, up) {
+  let fresh = null;
+  try { fresh = await tx("readonly", st => st.get(s.id)); } catch (e) {}
+  if (!fresh) { const m = memQueue.find(x => x.id === s.id); if (m) fresh = m; }
+  if (!fresh) return;   // 送信中に消された
+  fresh.up = Object.assign({}, fresh.up || {}, up);
+  if ((fresh.rev || 0) === rev0) fresh.synced = true;
+  try { await putSpot(plain(fresh)); const m = memQueue.findIndex(x => x.id === s.id); if (m >= 0) memQueue.splice(m, 1); }
+  catch (e) { const m = memQueue.findIndex(x => x.id === s.id); if (m >= 0) memQueue[m] = fresh; }
+}
 async function syncNow() {
   if (!SHARE || syncing) return;
   syncing = true;
@@ -1121,12 +1180,21 @@ async function syncNow() {
     pending = todo.length; lastErr = false; lastErrMsg = "";
     for (const s of todo) {
       try {
+        const rev0 = s.rev || 0, up = Object.assign({}, s.up || {});   // up：送り終えたファイルの記録
         const v = s.photoVer ? "-v" + s.photoVer : "";   // 撮り直したら別の名前に（古い写真が残って見えないように）
         const photoPath = s.photo ? `${s.id}${v}.jpg` : null;
-        if (photoPath) await upFile(photoPath, s.photo);
-        if (s.raw) await upFile(`${s.id}${v}-raw.jpg`, s.raw);
+        if (photoPath && up.photo !== photoPath) {
+          await upFile(photoPath, s.photo);
+          if (s.thumb) await upFile(`${s.id}${v}-t.jpg`, s.thumb);
+          if (s.raw) await upFile(`${s.id}${v}-raw.jpg`, s.raw);
+          up.photo = photoPath;
+        }
         const paths = [];
-        for (const [i, c] of clipsOf(s).entries()) { const p = `${s.id}-${i + 1}.${audioExt(c.type || "")}`; await upFile(p, c.blob); paths.push(p); }
+        for (const [i, c] of clipsOf(s).entries()) {
+          const p = `${s.id}-${i + 1}.${audioExt(c.type || "")}`;
+          if (!(up.clips || []).includes(p)) { await upFile(p, c.blob); up.clips = (up.clips || []).concat(p); }
+          paths.push(p);
+        }
         const audioPath = paths.length ? paths.join(",") : null;
         const row = {
           id: s.id, device: DEVICE, cat: s.cat, ts: s.ts, lat: s.lat, lng: s.lng, acc: s.acc,
@@ -1141,15 +1209,15 @@ async function syncNow() {
             await api("POST", "/rest/v1/spots", [row], { Prefer: "resolution=merge-duplicates,return=minimal" });
           } else throw e;
         }
-        s.synced = true; await persist(s);
-        const m = memQueue.findIndex(x => x.id === s.id); if (m >= 0) memQueue.splice(m, 1);
+        await markSynced(s, rev0, up);
         pending--;
       } catch (e) { lastErr = true; lastErrMsg = e && e.name === "AbortError" ? "時間切れ" : String(e && e.message || e); break; }
     }
   } catch (e) { lastErr = true; }
   syncing = false; renderSyncLine();
   if (resetAt) purgeOld();
-  if (current === "list") renderList();
+  if (current === "list") renderList();   // 変化がなければ描き直さない（renderList側で判断）
+  flushHides();
 }
 function renderSyncLine() {
   const el = $("syncline");
@@ -1159,7 +1227,11 @@ function renderSyncLine() {
 }
 window.addEventListener("online", syncNow);
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden) { syncNow(); return; }
+  if (!document.hidden) {
+    syncNow();
+    if (current === "still" && !stillDone) { try { navigator.wakeLock.request("screen").then(w => { wake = w; }, () => {}); } catch (e) {} }
+    return;
+  }
   // 画面を離れたら、カメラと録音は止める（戻ったときに固まらないように）
   if (current === "camera") { closeCamera(); show("walk"); }
   if (recording) stopRec();
@@ -1233,6 +1305,12 @@ async function openAll() {
   allTimer = setInterval(() => { if (current === "all") loadAll(); else clearInterval(allTimer); }, 20000);
 }
 let prefetched = new Set();
+function prefetchPhotos() {
+  // 圏外でも見られるよう、写真を先に読み込んでおく（元の大きな写真は、みんなの記録を開いているときだけ）
+  const want = [];
+  for (const r of rows) if (r.photo_path) { want.push(thumbURL(r.photo_path)); if (current === "all" && !r.parent_id) want.push(pubURL(r.photo_path)); }
+  for (const u of want) if (!prefetched.has(u)) { prefetched.add(u); fetch(u, { mode: "cors" }).catch(() => prefetched.delete(u)); }
+}
 async function pullTextEdits(list) {
   let mine = []; try { mine = (await tx("readonly", st => st.getAll())) || []; } catch (e) { return; }
   for (const m of mine) {
@@ -1241,17 +1319,21 @@ async function pullTextEdits(list) {
     if (r && (r.text || "") !== (m.text || "")) { m.text = r.text || ""; try { await putSpot(plain(m)); } catch (e) {} }
   }
 }
+let loadSeq = 0, loadApplied = 0;
 async function loadAll() {
   if (!SHARE) { rows = []; lastSig = ""; drawAll(); return; }
   let offline = false;
+  const seq = ++loadSeq;
   try {
     const raw = await api("GET", "/rest/v1/spots?select=*&order=ts.asc") || [];
+    if (seq < loadApplied) return;   // あとから始めた読み込みがもう反映されている
+    loadApplied = seq;
     applyHides(raw);   // 消された記録を覚える
     rows = applyReset(raw).filter(r => r.kind !== "hide" && !isHidden(r));
     ls.set("rows", JSON.stringify(rows));
     if (!STAFF) pullTextEdits(rows);
     // 圏外でも見られるよう、スポットの写真を先に読み込んでおく
-    for (const r of rows) if (r.photo_path && !prefetched.has(r.photo_path)) { prefetched.add(r.photo_path); fetch(pubURL(r.photo_path), { mode: "cors" }).catch(() => prefetched.delete(r.photo_path)); }
+    prefetchPhotos();
   } catch (e) { offline = true; }
   const sp = spotsOf();
   $("allinfo").textContent = (offline ? "電波がないため、前に読み込んだ記録を表示しています。" : "")
@@ -1284,7 +1366,7 @@ function drawAll() {
     shown.filter(r => r.lat != null && r.lng != null).forEach(r => {
       const n = stones(r.id);
       const icon = L.divIcon({ className: "", iconSize: [46, 46], iconAnchor: [23, 23],
-        html: `<div class="pm${r.title ? " titled" : ""}" style="background-image:url('${pubURL(r.photo_path)}');${r.color ? `border-color:${coatOf(r.color).c}` : ""}">${n > 1 ? `<b>${n}</b>` : ""}</div>` });
+        html: `<div class="pm${r.title ? " titled" : ""}"${r.color ? ` style="border-color:${coatOf(r.color).c}"` : ""}>${imgHTML(r.photo_path)}${n > 1 ? `<b>${n}</b>` : ""}</div>` });
       L.marker([r.lat, r.lng], { icon, zIndexOffset: r.title ? 1000 : 0 }).on("click", () => openDetail(r.id)).addTo(layer);
       pts.push([r.lat, r.lng]);
     });
@@ -1296,7 +1378,7 @@ function drawAll() {
   if (!shown.length) box.innerHTML = '<p class="empty">まだスポットはありません</p>';
   else box.innerHTML = shown.slice().sort((a, b) => (b.title ? 1 : 0) - (a.title ? 1 : 0) || b.ts - a.ts).map(r => {
     const n = stones(r.id);
-    return `<article class="card" data-open="${esc(r.id)}">${r.photo_path ? `<img src="${pubURL(r.photo_path)}" alt="" loading="lazy">` : ""}<div class="body">
+    return `<article class="card" data-open="${esc(r.id)}">${imgHTML(r.photo_path)}<div class="body">
       <div class="meta"><span style="font-size:16px;color:var(--ink)">${swOf(r.cat)}${esc(r.cat || "")}</span><span>${hhmm(r.ts)}</span>${[...new Set(layersOf(r.id).map(l => l.cat).filter(Boolean))].map(c => `<span class="tag">${esc(c)}</span>`).join("")}</div>
       ${r.title ? `<p class="ttl"><span class="ttlbadge">${esc(r.title)}</span></p>` : ""}
       <p class="t">${r.text ? esc(r.text) : '<span class="sub">（言葉なし）</span>'}</p>
@@ -1318,7 +1400,7 @@ function layerHTML(r) {
   return `<div class="layer">
     <div class="lmeta"><b>${swOf(r.cat)}${esc(r.cat || "")}</b>
       ${STAFF ? `<button class="link" data-deltalk="${esc(r.id)}" style="padding:0 0 0 8px;min-height:0">消す</button>` : ""}</div>
-    ${r.photo_path ? `<img src="${pubURL(r.photo_path)}" alt="" loading="lazy">` : ""}
+    ${imgHTML(r.photo_path)}
     ${r.text ? `<p class="t">${esc(r.text)}</p>` : ""}
     ${audiosHTML(r)}
   </div>`;
@@ -1353,7 +1435,7 @@ function renderDetail(force) {
   $("dlayers").innerHTML = ls_.length ? `<div class="layers">${ls_.map(layerHTML).join("")}</div>` : "";
   $("dlayers").querySelectorAll("[data-deltalk]").forEach(b => b.onclick = async () => {
     if (!(await ask("これを画面から消しますか？（Supabaseのデータは残ります）", "消す"))) return;
-    try { await hideRecord(b.dataset.deltalk); } catch (e) { toast("消せませんでした"); return; }
+    try { await hideRecord(b.dataset.deltalk); } catch (e) { toast("電波が戻ったら、全員の画面からも消えます"); }
     rows = rows.filter(r => !isHidden(r)); lastSig = ""; drawAll(); renderDetail(true); await loadAll();
   });
   $("dstaff").hidden = !STAFF;
@@ -1380,7 +1462,7 @@ $("dtitlesave").onclick = async () => {
 $("dhide").onclick = async () => {
   const sp = rows.find(r => r.id === openId); if (!sp) return;
   if (!(await ask("このスポットを画面から消しますか？重なったコメントや記録も一緒に消えます（Supabaseのデータは残ります）。", "消す"))) return;
-  try { await hideRecord(sp.id); } catch (e) { toast("消せませんでした"); return; }
+  try { await hideRecord(sp.id); } catch (e) { toast("電波が戻ったら、全員の画面からも消えます"); }
   openId = null; $("photopop").hidden = true;
   $("dbody").innerHTML = '<p class="dempty">地図のピンを押すと、ここに表示されます</p>'; $("dlayers").innerHTML = ""; $("dstaff").hidden = true;
   if (window.innerWidth < 900) $("detail").hidden = true;
@@ -1413,6 +1495,7 @@ $("drevisit").onclick = () => {
 setInterval(() => { if (current !== "all" && !document.hidden && !STAFF) loadAll(); }, 60000);
 
 /* ---------- 起動 ---------- */
+window.__leafletReady = () => { if (current === "all") openAll(); if (current === "list") renderList(true); };
 // LINEなどのアプリ内ブラウザでは注意を出す
 if (/Line\/|FBAN|FBAV|Instagram|MicroMessenger|Twitter/i.test(navigator.userAgent)) $("inapp").hidden = false;
 
