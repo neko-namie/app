@@ -175,7 +175,9 @@ audio{width:100%;margin-top:6px}
   font:700 12px/22px "Zen Kaku Gothic New",sans-serif;text-align:center}
 .basebtn{font:700 13px "Zen Kaku Gothic New",sans-serif;padding:7px 12px;border-radius:8px;border:2px solid rgba(0,0,0,.2);background:#fff;color:var(--ink);cursor:pointer}
 .myacts{display:flex;justify-content:space-between;align-items:center;margin-top:6px}
-.myacts .link{padding-left:0;margin-right:14px}
+.myacts span{display:flex;gap:8px}
+.ibtn{width:40px;height:40px;border-radius:8px;border:1.5px solid var(--line,#d9d6cd);background:transparent;color:var(--ink);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
+.ibtn svg{width:20px;height:20px}
 #detail .edit textarea{width:100%;min-height:90px}
 #detail .edit .row{margin-top:8px}
 .me{width:16px;height:16px;border-radius:50%;background:#2f7de1;border:3px solid #fff;box-shadow:0 0 0 6px rgba(47,125,225,.25)}
@@ -439,7 +441,7 @@ const CONFIG = {
   mapKey: "cb1_5kst_1_c96f5b07676ba0a971f9c141"   // CARTO の地図キー（https://carto.com/basemaps/apikey/ で無料取得）。空なら国土地理院の淡色地図
 };
 const SHARE = !!(CONFIG.url && CONFIG.key);
-const VERSION = "0.45";
+const VERSION = "0.46";
 const HOME = [37.49227971796616, 140.98456393696253];   // 地図の初期位置
 
 const QUESTIONS = [
@@ -1261,7 +1263,7 @@ const clipsOf = s => s.audios || (s.audio ? [{ blob: s.audio, type: s.audioType 
 const audioPaths = r => String(r.audio_path || "").split(",").filter(Boolean);
 const audioExt = t => /mp4|m4a/.test(t) ? "m4a" : /aac/.test(t) ? "aac" : /ogg/.test(t) ? "ogg" : "webm";
 
-let DEVICE = ls.get("device");
+let DEVICE = ls.get("device");   // リセットすると作り直す（前の人の記録を自分のものと見なさないため）
 if (!DEVICE) { DEVICE = Math.random().toString(36).slice(2, 10); ls.set("device", DEVICE); }
 
 let syncing = false, pending = 0, lastErr = false, lastErrMsg = "", oldDB = false;
@@ -1361,10 +1363,13 @@ function applyReset(all) {
 }
 // 自分のスマホにある記録も、まだ送れていなくても「記録をみる」に出す（写真はスマホの中のものを使う）
 let localUrls = [];
-const isMine = r => !STAFF && r && r.device === DEVICE && r.kind !== "talk";
+// 自分の記録＝このスマホの中に残っている記録（ほかの人の記録は直せない）
+let myIds = new Set();
+const isMine = r => !STAFF && !!r && r.device === DEVICE && r.kind !== "talk" && myIds.has(r.id);
 async function mergeLocal(server) {
   if (STAFF) return server;
   let mine = []; try { mine = (await visibleSpots()).filter(x => x.done !== false && !(draft && draft.id === x.id)); } catch (e) {}
+  myIds = new Set(mine.map(m => m.id));
   localUrls.splice(0).forEach(u => URL.revokeObjectURL(u));
   const out = server.map(r => Object.assign({}, r));
   for (const m of mine) {
@@ -1559,7 +1564,12 @@ function layerHTML(r) {
   </div>`;
 }
 // 自分の記録だけに出す操作
-const myActs = r => `<div class="myacts"><span><button class="link" data-myedit="${esc(r.id)}">文字を直す</button>${!r.parent_id && (r.photo_path || r._img) ? `<button class="link" data-myretake="${esc(r.id)}">写真を撮り直す</button>` : ""}</span><button class="link" data-mydel="${esc(r.id)}">消す</button></div>`;
+const ICON = {
+  edit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M14 6l4 4"/></svg>',
+  cam: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>',
+  del: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>'
+};
+const myActs = r => `<div class="myacts"><span><button class="ibtn" data-myedit="${esc(r.id)}" aria-label="文字を直す">${ICON.edit}</button>${!r.parent_id && (r.photo_path || r._img) ? `<button class="ibtn" data-myretake="${esc(r.id)}" aria-label="写真を撮り直す">${ICON.cam}</button>` : ""}</span><button class="ibtn" data-mydel="${esc(r.id)}" aria-label="消す">${ICON.del}</button></div>`;
 function openDetail(id) {
   openId = id; openSig = "";
   $("detail").hidden = false;
@@ -1616,11 +1626,11 @@ function editMine(id, btn) {
   const box = btn.closest(".layer") || $("dbody");
   const t = box.querySelector(".dtext, .t");
   const ed = document.createElement("div"); ed.className = "edit";
-  ed.innerHTML = `<textarea></textarea><div class="row"><button class="btn ghost">やめる</button><button class="btn primary">保存</button></div>`;
+  ed.innerHTML = `<textarea></textarea><div class="row" style="justify-content:center"><button class="btn primary" style="flex:0 1 50%">保存</button></div><div class="row" style="justify-content:center;margin-top:6px"><button class="link back">もどる</button></div>`;
   ed.querySelector("textarea").value = r.text || "";
   if (t) t.replaceWith(ed); else btn.closest(".myacts").before(ed);
   ed.querySelector("textarea").focus();
-  ed.querySelector(".ghost").onclick = () => { ed.remove(); renderDetail(true); };
+  ed.querySelector(".back").onclick = () => { ed.remove(); renderDetail(true); };
   ed.querySelector(".primary").onclick = async () => {
     const text = ed.querySelector("textarea").value.trim();
     const m = (await allSpots()).find(x => x.id === id);
@@ -1727,7 +1737,8 @@ async function resetDevice() {
   }
   if (!(await ask("この端末の猫の名前と記録をリセットしますか？（送信済みの記録はみんなの記録に残ります）"))) return false;
   try { await tx("readwrite", s => s.clear()); } catch (e) {}
-  try { localStorage.removeItem("cat"); localStorage.removeItem("start"); } catch (e) {}
+  try { localStorage.removeItem("cat"); localStorage.removeItem("start"); localStorage.removeItem("restyle"); } catch (e) {}
+  DEVICE = Math.random().toString(36).slice(2, 10); ls.set("device", DEVICE);
   return true;
 }
 
