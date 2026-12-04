@@ -257,7 +257,7 @@ audio{width:100%;margin-top:6px}
     </div>
     <div>
       <label for="catname">あなたはなんという猫？</label>
-      <input type="text" id="catname" placeholder="例：日なた好きのトラ" autocomplete="off" maxlength="30">
+      <input type="text" id="catname" placeholder="例：たま" autocomplete="off" maxlength="30">
     </div>
     <div>
       <label>毛の色</label>
@@ -412,7 +412,7 @@ const CONFIG = {
   bucket: "neko"
 };
 const SHARE = !!(CONFIG.url && CONFIG.key);
-const VERSION = "0.28";
+const VERSION = "0.29";
 const HOME = [37.49227971796616, 140.98456393696253];   // 地図の初期位置
 
 const QUESTIONS = [
@@ -478,6 +478,7 @@ let current = "start";
 function show(id) {
   document.querySelectorAll(".screen").forEach(s => s.classList.toggle("on", s.id === id));
   current = id; window.scrollTo(0, 0);
+  const ver = document.getElementById("ver"); if (ver) ver.hidden = id !== "start";   // 版の番号は最初の画面だけ
   if (id === "walk") renderWalk();
   if (id === "list") renderList();
   if (id === "all") openAll();
@@ -1254,7 +1255,6 @@ function drawChips() {
   $("catlist").innerHTML = [...new Set(rows.map(r => r.cat).filter(Boolean))].map(c => `<option value="${esc(c)}">`).join("");
 }
 function stones(id) { return 1 + layersOf(id).length; }
-const FLAG = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 1v10" stroke="currentColor" stroke-width="1.6"/><path d="M3 1.5h6.5l-1.6 2.2 1.6 2.2H3z" fill="currentColor"/></svg>';
 function drawAll() {
   drawChips();
   const sp = spotsOf(), shown = sp.filter(r => !selCat || r.cat === selCat);
@@ -1264,7 +1264,7 @@ function drawAll() {
     shown.filter(r => r.lat != null && r.lng != null).forEach(r => {
       const n = stones(r.id);
       const icon = L.divIcon({ className: "", iconSize: [46, 46], iconAnchor: [23, 23],
-        html: `<div class="pm${r.title ? " titled" : ""}" style="background-image:url('${pubURL(r.photo_path)}');${r.color ? `border-color:${coatOf(r.color).c}` : ""}">${r.title ? `<i>${FLAG}</i>` : ""}${n > 1 ? `<b>${n}</b>` : ""}</div>` });
+        html: `<div class="pm${r.title ? " titled" : ""}" style="background-image:url('${pubURL(r.photo_path)}');${r.color ? `border-color:${coatOf(r.color).c}` : ""}">${n > 1 ? `<b>${n}</b>` : ""}</div>` });
       L.marker([r.lat, r.lng], { icon, zIndexOffset: r.title ? 1000 : 0 }).on("click", () => openDetail(r.id)).addTo(layer);
       pts.push([r.lat, r.lng]);
     });
@@ -1277,8 +1277,8 @@ function drawAll() {
   else box.innerHTML = shown.slice().sort((a, b) => (b.title ? 1 : 0) - (a.title ? 1 : 0) || b.ts - a.ts).map(r => {
     const n = stones(r.id);
     return `<article class="card" data-open="${esc(r.id)}">${r.photo_path ? `<img src="${pubURL(r.photo_path)}" alt="" loading="lazy">` : ""}<div class="body">
-      <div class="meta"><span style="font-size:16px;color:var(--ink)">${swOf(r.cat)}${esc(r.cat || "")}</span><span>${hhmm(r.ts)}</span>${n > 1 ? `<span class="tag">${n}つの石</span>` : ""}</div>
-      ${r.title ? `<p class="ttl"><span class="ttlbadge">${FLAG}${esc(r.title)}</span></p>` : ""}
+      <div class="meta"><span style="font-size:16px;color:var(--ink)">${swOf(r.cat)}${esc(r.cat || "")}</span><span>${hhmm(r.ts)}</span>${[...new Set(layersOf(r.id).map(l => l.cat).filter(Boolean))].map(c => `<span class="tag">${esc(c)}</span>`).join("")}</div>
+      ${r.title ? `<p class="ttl"><span class="ttlbadge">${esc(r.title)}</span></p>` : ""}
       <p class="t">${r.text ? esc(r.text) : '<span class="sub">（言葉なし）</span>'}</p>
     </div></article>`;
   }).join("");
@@ -1325,7 +1325,7 @@ function renderDetail(force) {
   if (!force && sig === openSig) return;   // 変化がなければ描き直さない（再生を止めない）
   openSig = sig;
   $("dbody").innerHTML = `
-    ${sp.title ? `<p class="dtitle"><span class="ttlbadge">${FLAG}${esc(sp.title)}</span></p>` : ""}
+    ${sp.title ? `<p class="dtitle"><span class="ttlbadge">${esc(sp.title)}</span></p>` : ""}
     ${sp.photo_path ? `<img class="dphoto" src="${pubURL(sp.photo_path)}" alt="">` : ""}
     <div class="dmeta"><b>${swOf(sp.cat)}${esc(sp.cat || "")}</b><span>${hhmm(sp.ts)}</span></div>
     ${sp.text && !STAFF ? `<p class="dtext">${esc(sp.text)}</p>` : ""}
