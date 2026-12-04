@@ -395,6 +395,7 @@ audio{width:100%;margin-top:6px}
         <datalist id="catlist"></datalist>
         <textarea id="dtalk" placeholder="コメント"></textarea>
         <div class="row" style="margin:10px 0 0"><button class="btn primary wide" id="dtalkadd">重ねる</button></div>
+        <div class="row" style="margin:18px 0 0;justify-content:flex-end"><button class="link" id="dhide" style="color:#b3261e">このスポットを消す</button></div>
       </div>
       <div id="dlayers"></div>
     </aside>
@@ -414,7 +415,7 @@ const CONFIG = {
   bucket: "neko"
 };
 const SHARE = !!(CONFIG.url && CONFIG.key);
-const VERSION = "0.30";
+const VERSION = "0.31";
 const HOME = [37.49227971796616, 140.98456393696253];   // 地図の初期位置
 
 const QUESTIONS = [
@@ -461,11 +462,25 @@ async function persist(d) {
 const delSpot = id => tx("readwrite", s => s.delete(id));
 // スタッフが「リセット」した時刻より前の記録は、画面に出さない（サーバーのデータは残る）
 let resetAt = (() => { try { return +(localStorage.getItem("resetAt") || 0) || 0; } catch (e) { return 0; } })();
-const visibleSpots = async () => (await allSpots()).filter(s => s.ts >= resetAt);
+// スタッフが「消す」を押した記録のid。画面には出さないが、Supabaseのデータは残る
+let hiddenIds = new Set((() => { try { return JSON.parse(localStorage.getItem("hidden") || "[]"); } catch (e) { return []; } })());
+const isHidden = r => hiddenIds.has(r.id) || (r.parent_id && hiddenIds.has(r.parent_id));
+const visibleSpots = async () => (await allSpots()).filter(s => s.ts >= resetAt && !isHidden(s));
 async function purgeOld() {
-  // リセットより前で、送信済みの記録はスマホからも消す（未送信のものは送ってから消す）
+  // リセットより前・消された記録で、送信済みのものはスマホからも消す（未送信のものは送ってから消す）
   let list = []; try { list = (await tx("readonly", st => st.getAll())) || []; } catch (e) { return; }
-  for (const s of list) if (s.ts < resetAt && s.synced) { try { await delSpot(s.id); } catch (e) {} }
+  for (const s of list) if ((s.ts < resetAt || isHidden(s)) && s.synced) { try { await delSpot(s.id); } catch (e) {} }
+}
+// 記録を画面から消す（Supabaseには「消した」という行を1つ足すだけ）
+async function hideRecord(id) {
+  await api("POST", "/rest/v1/spots", [{ id: "hide-" + id + "-" + Date.now(), device: STAFF ? "staff" : DEVICE, ts: Date.now(), kind: "hide", parent_id: id }], { Prefer: "return=minimal" });
+  hiddenIds.add(id); ls.set("hidden", JSON.stringify([...hiddenIds]));
+}
+function applyHides(all) {
+  let changed = false;
+  for (const r of all) if (r.kind === "hide" && r.parent_id && !hiddenIds.has(r.parent_id)) { hiddenIds.add(r.parent_id); changed = true; }
+  if (changed) { ls.set("hidden", JSON.stringify([...hiddenIds])); purgeOld(); if (current === "list") renderList(); }
+  return all.filter(r => r.kind !== "hide" && !isHidden(r));
 }
 const allSpots = async () => {
   let list = [];
@@ -1054,8 +1069,9 @@ async function renderList() {
     openCamera();
   });
   box.querySelectorAll("[data-del]").forEach(b => b.onclick = async () => {
-    if (await ask("この記録を消しますか？みんなの記録からも消えます。元には戻せません。")) {
-      if (SHARE) { try { await api("DELETE", "/rest/v1/spots?id=eq." + encodeURIComponent(b.dataset.del)); } catch (e) {} }
+    if (await ask("この記録を消しますか？みんなの記録からも消えます。")) {
+      if (SHARE) { try { await hideRecord(b.dataset.del); } catch (e) { toast("電波がないため、みんなの記録からはまだ消えていません"); } }
+      hiddenIds.add(b.dataset.del); ls.set("hidden", JSON.stringify([...hiddenIds]));
       await delSpot(b.dataset.del); renderList();
     }
   });
@@ -1152,7 +1168,7 @@ setInterval(syncNow, 30000);
 
 /* ---------- みんなの記録 ---------- */
 let map = null, layer = null, meMarker = null, rows = [], allTimer = null, tab = "map", lastSig = "", selCat = "", openId = null, openSig = "", fitKey = null;
-try { rows = (JSON.parse(ls.get("rows") || "[]") || []).filter(r => r.kind !== "reset" && r.ts >= resetAt); } catch (e) { rows = []; }
+try { rows = (JSON.parse(ls.get("rows") || "[]") || []).filter(r => r.kind !== "reset" && r.kind !== "hide" && r.ts >= resetAt && !isHidden(r)); } catch (e) { rows = []; }
 function applyReset(all) {
   const t = Math.max(0, ...all.filter(r => r.kind === "reset").map(r => +r.ts || 0));
   if (t > resetAt) {
@@ -1229,7 +1245,9 @@ async function loadAll() {
   if (!SHARE) { rows = []; lastSig = ""; drawAll(); return; }
   let offline = false;
   try {
-    rows = applyReset(await api("GET", "/rest/v1/spots?select=*&order=ts.asc") || []);
+    const raw = await api("GET", "/rest/v1/spots?select=*&order=ts.asc") || [];
+    applyHides(raw);   // 消された記録を覚える
+    rows = applyReset(raw).filter(r => r.kind !== "hide" && !isHidden(r));
     ls.set("rows", JSON.stringify(rows));
     if (!STAFF) pullTextEdits(rows);
     // 圏外でも見られるよう、スポットの写真を先に読み込んでおく
@@ -1299,7 +1317,7 @@ const KIND = { talk: "コメント", revisit: "重ね", walk: "記録" };
 function layerHTML(r) {
   return `<div class="layer">
     <div class="lmeta"><b>${swOf(r.cat)}${esc(r.cat || "")}</b>
-      ${STAFF && r.kind === "talk" ? `<button class="link" data-deltalk="${esc(r.id)}" style="padding:0 0 0 8px;min-height:0">消す</button>` : ""}</div>
+      ${STAFF ? `<button class="link" data-deltalk="${esc(r.id)}" style="padding:0 0 0 8px;min-height:0">消す</button>` : ""}</div>
     ${r.photo_path ? `<img src="${pubURL(r.photo_path)}" alt="" loading="lazy">` : ""}
     ${r.text ? `<p class="t">${esc(r.text)}</p>` : ""}
     ${audiosHTML(r)}
@@ -1334,9 +1352,9 @@ function renderDetail(force) {
     ${audiosHTML(sp)}`;
   $("dlayers").innerHTML = ls_.length ? `<div class="layers">${ls_.map(layerHTML).join("")}</div>` : "";
   $("dlayers").querySelectorAll("[data-deltalk]").forEach(b => b.onclick = async () => {
-    if (!(await ask("このコメントを消しますか？"))) return;
-    try { await api("DELETE", "/rest/v1/spots?id=eq." + encodeURIComponent(b.dataset.deltalk)); } catch (e) { toast("消せませんでした"); }
-    lastSig = ""; await loadAll();
+    if (!(await ask("これを画面から消しますか？（Supabaseのデータは残ります）", "消す"))) return;
+    try { await hideRecord(b.dataset.deltalk); } catch (e) { toast("消せませんでした"); return; }
+    rows = rows.filter(r => !isHidden(r)); lastSig = ""; drawAll(); renderDetail(true); await loadAll();
   });
   $("dstaff").hidden = !STAFF;
   if (STAFF) {
@@ -1358,6 +1376,15 @@ $("dmainsave").onclick = async () => {
 $("dtitlesave").onclick = async () => {
   const sp = rows.find(r => r.id === openId); if (!sp) return;
   if (await patchSpot(sp.id, { title: $("dtitle").value.trim() || null })) { toast("タイトルを保存しました"); lastSig = ""; await loadAll(); renderDetail(true); }
+};
+$("dhide").onclick = async () => {
+  const sp = rows.find(r => r.id === openId); if (!sp) return;
+  if (!(await ask("このスポットを画面から消しますか？重なったコメントや記録も一緒に消えます（Supabaseのデータは残ります）。", "消す"))) return;
+  try { await hideRecord(sp.id); } catch (e) { toast("消せませんでした"); return; }
+  openId = null; $("photopop").hidden = true;
+  $("dbody").innerHTML = '<p class="dempty">地図のピンを押すと、ここに表示されます</p>'; $("dlayers").innerHTML = ""; $("dstaff").hidden = true;
+  if (window.innerWidth < 900) $("detail").hidden = true;
+  rows = rows.filter(r => !isHidden(r)); lastSig = ""; drawAll(); toast("消しました"); await loadAll();
 };
 let talking = false;
 $("dtalkadd").onclick = async () => {
