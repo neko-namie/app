@@ -414,10 +414,11 @@ audio{width:100%;margin-top:6px}
 const CONFIG = {
   url: "https://kakbilimnzgxvjnlfjrk.supabase.co",   // 例: "https://abcdefgh.supabase.co"
   key: "sb_publishable_RFe9QRAtNywi42JG5txsGg_xlav9I5W",   // Project API keys の anon（または publishable）キー
-  bucket: "neko"
+  bucket: "neko",
+  mapKey: ""   // CARTO の地図キー（https://carto.com/basemaps/apikey/ で無料取得）。空なら国土地理院の淡色地図
 };
 const SHARE = !!(CONFIG.url && CONFIG.key);
-const VERSION = "0.36";
+const VERSION = "0.37";
 const HOME = [37.49227971796616, 140.98456393696253];   // 地図の初期位置
 
 const QUESTIONS = [
@@ -1067,11 +1068,15 @@ function setMyTab(t) {
 }
 $("mytabmap").onclick = () => setMyTab("map");
 $("mytablist").onclick = () => setMyTab("list");
-// 背景の地図：国土地理院の淡色地図。右上のボタンで航空写真に切り替えられる
+// 背景の地図：CARTO の文字なし白地図（OpenStreetMap が元。世界中どこでも使える）。
+// キー（CONFIG.mapKey）が空のあいだは、国土地理院の淡色地図で代わりに表示する。右上のボタンで航空写真に切り替え
 const GSI = '<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">地理院タイル</a>';
+const CARTO_ATTR = '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors, © <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a>';
 function addBase(m) {
   const opt = { maxZoom: 19, maxNativeZoom: 18, attribution: GSI, crossOrigin: "anonymous" };
-  const pale = L.tileLayer("https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png", opt).addTo(m);
+  const pale = CONFIG.mapKey
+    ? L.tileLayer("https://basemaps.cartocdn.com/rastertiles/light_nolabels/{z}/{x}/{y}{r}.png?key=" + encodeURIComponent(CONFIG.mapKey), { maxZoom: 19, attribution: CARTO_ATTR, crossOrigin: "anonymous" }).addTo(m)
+    : L.tileLayer("https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png", opt).addTo(m);
   const photo = L.tileLayer("https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg", opt);
   const Ctl = L.Control.extend({ options: { position: "topright" }, onAdd() {
     const b = L.DomUtil.create("button", "basebtn"); b.type = "button"; b.textContent = "写真";
