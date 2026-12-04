@@ -157,16 +157,16 @@ audio{width:100%;margin-top:6px}
 #mapbox,#mymapbox{position:relative;z-index:0;isolation:isolate;height:calc(100dvh - 240px);min-height:340px;margin:0 12px;border-radius:12px;overflow:hidden;background:#dcdad2}
 #allcards{padding:0 22px}
 .allinfo{font-size:13px;color:var(--sub);padding:8px 22px 0}
-.pm{width:46px;height:46px;border-radius:50%;border:3px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.35);background:#9a9d97;position:relative}
-.pm img{width:100%;height:100%;object-fit:cover;border-radius:50%;display:block}
+.pm{width:52px;height:62px;position:relative;--c:#fff;filter:drop-shadow(0 2px 3px rgba(0,0,0,.3))}
+.pm .ph{position:absolute;left:0;top:0;width:52px;height:52px;border-radius:50%;background:var(--c);padding:3px;box-sizing:border-box;overflow:hidden}
+.pm .ph span{display:block;width:100%;height:100%;border-radius:50%;overflow:hidden;background:#9a9d97;background-clip:padding-box;border:2px solid var(--k,transparent);box-sizing:border-box}
+.leaflet-container .leaflet-marker-pane .pm img{width:100%!important;height:100%!important;max-width:none!important;object-fit:cover;border-radius:50%;display:block}
+.pm::after{content:"";position:absolute;left:50%;top:48px;margin-left:-8px;border-style:solid;border-width:13px 8px 0;border-color:var(--c) transparent transparent}
 .leaflet-container .leaflet-tile-container img.leaflet-tile{width:256.5px!important;height:256.5px!important}
-.pm.titled{box-shadow:0 0 0 4px rgba(242,182,50,.75),0 2px 8px rgba(0,0,0,.35)}
-.pm i svg{width:12px;height:12px;display:block;margin:5px auto 0}
+.pm.titled{--c:var(--sun)}
 .pm.dim{opacity:.35}
-.pm b{position:absolute;top:-8px;right:-8px;min-width:22px;height:22px;padding:0 5px;border-radius:6px;background:var(--ink);color:#fff;
-  font:700 12px/22px "Zen Kaku Gothic New",sans-serif;text-align:center;box-shadow:0 1px 4px rgba(0,0,0,.3)}
-.pm i{position:absolute;top:-9px;left:-9px;width:22px;height:22px;border-radius:50%;background:var(--sun);color:var(--sunInk);
-  font:700 13px/22px sans-serif;font-style:normal;text-align:center;box-shadow:0 1px 4px rgba(0,0,0,.3)}
+.pm b{position:absolute;top:-6px;right:-8px;min-width:22px;height:22px;padding:0 5px;border-radius:6px;background:var(--ink);color:#fff;
+  font:700 12px/22px "Zen Kaku Gothic New",sans-serif;text-align:center}
 .me{width:16px;height:16px;border-radius:50%;background:#2f7de1;border:3px solid #fff;box-shadow:0 0 0 6px rgba(47,125,225,.25)}
 /* みんなの記録：絞り込み・詳細 */
 .chips{display:flex;gap:6px;overflow-x:auto;padding:12px 22px 0;scrollbar-width:none}
@@ -416,7 +416,7 @@ const CONFIG = {
   bucket: "neko"
 };
 const SHARE = !!(CONFIG.url && CONFIG.key);
-const VERSION = "0.33";
+const VERSION = "0.34";
 const HOME = [37.49227971796616, 140.98456393696253];   // 地図の初期位置
 
 const QUESTIONS = [
@@ -1079,7 +1079,7 @@ function drawMyMap(items) {
   const pts = [];
   items.forEach(({ s, img, aus, time }) => {
     if (s.lat == null || s.lng == null) return;
-    const icon = L.divIcon({ className: "", iconSize: [46, 46], iconAnchor: [23, 23], html: `<div class="pm" style="border-color:${coatOf(s.color || coat).c}">${img ? `<img src="${img}" alt="">` : ""}</div>` });
+    const icon = L.divIcon({ className: "", iconSize: [52, 62], iconAnchor: [26, 61], popupAnchor: [0, -58], html: `<div class="pm" style="--k:${coatOf(s.color || coat).c}"><div class="ph"><span>${img ? `<img src="${img}" alt="">` : ""}</span></div></div>` });
     const pop = `<div class="pop">${img ? `<img src="${img}" alt="">` : ""}<div class="c">${time}</div>
       <div class="t">${esc(s.text || "")}</div></div>`;
     L.marker([s.lat, s.lng], { icon }).bindPopup(pop, { maxWidth: 240 }).addTo(mylayer);
@@ -1402,8 +1402,8 @@ function drawAll() {
     const pts = [];
     shown.filter(r => r.lat != null && r.lng != null).forEach(r => {
       const n = stones(r.id);
-      const icon = L.divIcon({ className: "", iconSize: [46, 46], iconAnchor: [23, 23],
-        html: `<div class="pm${r.title ? " titled" : ""}"${r.color ? ` style="border-color:${coatOf(r.color).c}"` : ""}>${imgHTML(r.photo_path)}${n > 1 ? `<b>${n}</b>` : ""}</div>` });
+      const icon = L.divIcon({ className: "", iconSize: [52, 62], iconAnchor: [26, 61],
+        html: `<div class="pm${r.title ? " titled" : ""}"${r.color ? ` style="--k:${coatOf(r.color).c}"` : ""}><div class="ph"><span>${imgHTML(r.photo_path)}</span></div>${n > 1 ? `<b>${n}</b>` : ""}</div>` });
       L.marker([r.lat, r.lng], { icon, zIndexOffset: r.title ? 1000 : 0 }).on("click", () => openDetail(r.id)).addTo(layer);
       pts.push([r.lat, r.lng]);
     });
