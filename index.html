@@ -418,7 +418,7 @@ const CONFIG = {
   mapKey: "cb1_5kst_1_c96f5b07676ba0a971f9c141"   // CARTO の地図キー（https://carto.com/basemaps/apikey/ で無料取得）。空なら国土地理院の淡色地図
 };
 const SHARE = !!(CONFIG.url && CONFIG.key);
-const VERSION = "0.38";
+const VERSION = "0.39";
 const HOME = [37.49227971796616, 140.98456393696253];   // 地図の初期位置
 
 const QUESTIONS = [
@@ -1073,9 +1073,9 @@ $("mytablist").onclick = () => setMyTab("list");
 const GSI = '<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">地理院タイル</a>';
 const CARTO_ATTR = '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors, © <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a>';
 function addBase(m) {
-  const opt = { maxZoom: 19, maxNativeZoom: 18, attribution: GSI, crossOrigin: "anonymous" };
+  const opt = { maxZoom: 20, maxNativeZoom: 18, attribution: GSI, crossOrigin: "anonymous" };
   const pale = CONFIG.mapKey
-    ? L.tileLayer("https://basemaps.cartocdn.com/rastertiles/light_nolabels/{z}/{x}/{y}{r}.png?key=" + encodeURIComponent(CONFIG.mapKey), { maxZoom: 19, attribution: CARTO_ATTR, crossOrigin: "anonymous" }).addTo(m)
+    ? L.tileLayer("https://basemaps.cartocdn.com/rastertiles/light_nolabels/{z}/{x}/{y}{r}.png?key=" + encodeURIComponent(CONFIG.mapKey), { maxZoom: 20, maxNativeZoom: 18, attribution: CARTO_ATTR, crossOrigin: "anonymous" }).addTo(m)
     : L.tileLayer("https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png", opt).addTo(m);
   const photo = L.tileLayer("https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg", opt);
   const Ctl = L.Control.extend({ options: { position: "topright" }, onAdd() {
