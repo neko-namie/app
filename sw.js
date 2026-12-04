@@ -78,7 +78,7 @@ self.addEventListener("fetch", e => {
   const url = new URL(req.url);
   const scope = new URL(self.registration.scope);
   if (req.mode === "navigate" && url.origin === scope.origin) { e.respondWith(shell(req)); return; }
-  if (/(^|\.)tile\.openstreetmap\.org$/.test(url.hostname)) { e.respondWith(cacheFirst(req, TILE, 800)); return; }
+  if (url.hostname === "cyberjapandata.gsi.go.jp" || /(^|\.)tile\.openstreetmap\.org$/.test(url.hostname)) { e.respondWith(cacheFirst(req, TILE, 800)); return; }
   if (url.pathname.includes("/storage/v1/object/public/") && /\.jpe?g$/i.test(url.pathname)) { e.respondWith(cacheFirst(req, PHOTO, 1200)); return; }
   if (url.hostname === "fonts.gstatic.com") { e.respondWith(cacheFirst(req, ASSET, 0)); return; }   // 文字のファイルは中身が変わらない
   if (url.hostname === "cdnjs.cloudflare.com" || url.hostname === "fonts.googleapis.com") { e.respondWith(staleWhileRevalidate(req)); return; }

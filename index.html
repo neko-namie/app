@@ -167,6 +167,7 @@ audio{width:100%;margin-top:6px}
 .pm.dim{opacity:.35}
 .pm b{position:absolute;top:-6px;right:-8px;min-width:22px;height:22px;padding:0 5px;border-radius:6px;background:var(--ink);color:#fff;
   font:700 12px/22px "Zen Kaku Gothic New",sans-serif;text-align:center}
+.basebtn{font:700 13px "Zen Kaku Gothic New",sans-serif;padding:7px 12px;border-radius:8px;border:2px solid rgba(0,0,0,.2);background:#fff;color:var(--ink);cursor:pointer}
 .me{width:16px;height:16px;border-radius:50%;background:#2f7de1;border:3px solid #fff;box-shadow:0 0 0 6px rgba(47,125,225,.25)}
 /* みんなの記録：絞り込み・詳細 */
 .chips{display:flex;gap:6px;overflow-x:auto;padding:12px 22px 0;scrollbar-width:none}
@@ -416,7 +417,7 @@ const CONFIG = {
   bucket: "neko"
 };
 const SHARE = !!(CONFIG.url && CONFIG.key);
-const VERSION = "0.35";
+const VERSION = "0.36";
 const HOME = [37.49227971796616, 140.98456393696253];   // 地図の初期位置
 
 const QUESTIONS = [
@@ -1066,11 +1067,24 @@ function setMyTab(t) {
 }
 $("mytabmap").onclick = () => setMyTab("map");
 $("mytablist").onclick = () => setMyTab("list");
+// 背景の地図：国土地理院の淡色地図。右上のボタンで航空写真に切り替えられる
+const GSI = '<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">地理院タイル</a>';
+function addBase(m) {
+  const opt = { maxZoom: 19, maxNativeZoom: 18, attribution: GSI, crossOrigin: "anonymous" };
+  const pale = L.tileLayer("https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png", opt).addTo(m);
+  const photo = L.tileLayer("https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg", opt);
+  const Ctl = L.Control.extend({ options: { position: "topright" }, onAdd() {
+    const b = L.DomUtil.create("button", "basebtn"); b.type = "button"; b.textContent = "写真";
+    L.DomEvent.disableClickPropagation(b);
+    b.onclick = () => { const toPhoto = m.hasLayer(pale); m.removeLayer(toPhoto ? pale : photo); (toPhoto ? photo : pale).addTo(m); b.textContent = toPhoto ? "地図" : "写真"; };
+    return b; } });
+  new Ctl().addTo(m);
+}
 function drawMyMap(items) {
   if (!window.L) { $("mymapnote").textContent = "地図を読み込めませんでした。電波のよい場所で開き直してください"; return; }
   if (!mymap) {
     mymap = L.map("mymapbox").setView(HOME, 16);
-    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap", crossOrigin: "anonymous" }).addTo(mymap);
+    addBase(mymap);
     mylayer = L.layerGroup().addTo(mymap);
   }
   setTimeout(() => mymap.invalidateSize(), 80);
@@ -1315,7 +1329,7 @@ async function openAll() {
   if (!SHARE) { $("allinfo").textContent = "共有の設定がまだです"; }
   if (!map && window.L) {
     map = L.map("mapbox", { zoomControl: true, attributionControl: true }).setView(HOME, 16);
-    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap", crossOrigin: "anonymous" }).addTo(map);
+    addBase(map);
     layer = L.layerGroup().addTo(map);
   }
   setTimeout(() => map && map.invalidateSize(), 80);
