@@ -62,6 +62,12 @@ label{display:block;font-size:15px;color:var(--sub);margin:0 0 6px}
 
 /* walk */
 .top{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+#walk .top{align-items:center}
+.mestone{border:0;background:none;padding:4px;margin:-4px;cursor:pointer;line-height:0}
+.mestone svg{width:60px;height:40px;display:block}
+.mesheet{z-index:2500}
+.mesheet .box{max-height:calc(100vh - 32px);overflow:auto}
+.mesheet label{display:block;margin-bottom:8px}
 .catname{font-size:22px;font-weight:600}
 .cairn{flex:1;display:flex;align-items:flex-end;justify-content:center;min-height:240px;padding:10px 0}
 .cairn svg{width:min(88vw,380px);height:auto;max-height:48dvh;overflow:visible}
@@ -281,6 +287,7 @@ audio{width:100%;margin-top:6px}
 <!-- 歩く -->
 <section class="screen" id="walk">
   <div class="top">
+    <button class="mestone" id="mestone" aria-label="じぶんの猫"><svg id="mestonesvg" viewBox="0 0 60 40" aria-hidden="true"></svg></button>
   </div>
   <div class="cairn"><svg id="cairn" viewBox="0 0 300 200" preserveAspectRatio="xMidYMax meet" aria-hidden="true"></svg></div>
   <p class="count" id="count"></p>
@@ -407,6 +414,16 @@ audio{width:100%;margin-top:6px}
   </div>
 </section>
 
+<div class="dlg mesheet" id="mesheet"><div class="box">
+  <label for="mename">名前</label>
+  <input type="text" id="mename" autocomplete="off" maxlength="30">
+  <label style="margin-top:14px">毛の色</label>
+  <div class="picker" id="mecoatpick"></div>
+  <label style="margin-top:14px">柄</label>
+  <div class="coatrow"><div class="picker" id="mepatpick"></div><svg class="preview" id="meprev" viewBox="0 0 84 54" aria-hidden="true"></svg></div>
+  <div class="row" style="margin-top:20px"><button class="btn ghost" id="meclose">やめる</button><button class="btn primary" id="mesave">保存</button></div>
+  <div class="row" style="margin-top:14px;justify-content:center"><button class="link" id="mereset" style="color:#b3261e">リセット</button></div>
+</div></div>
 <div class="dlg" id="dlg"><div class="box"><p id="dlgmsg"></p><div class="row"><button class="btn ghost" id="dlgno">やめる</button><button class="btn primary" id="dlgyes">はい</button></div></div></div>
 <div class="toast" id="toast"></div>
 
@@ -421,7 +438,7 @@ const CONFIG = {
   mapKey: "cb1_5kst_1_c96f5b07676ba0a971f9c141"   // CARTO の地図キー（https://carto.com/basemaps/apikey/ で無料取得）。空なら国土地理院の淡色地図
 };
 const SHARE = !!(CONFIG.url && CONFIG.key);
-const VERSION = "0.41";
+const VERSION = "0.42";
 const HOME = [37.49227971796616, 140.98456393696253];   // 地図の初期位置
 
 const QUESTIONS = [
@@ -569,16 +586,19 @@ function swatch(colorId, patId, size) {
   const p = paint(colorId, patId), z = size || 16;
   return `<span class="sw" style="width:${z}px;height:${z}px"><svg viewBox="0 0 16 16" style="width:${z}px;height:${z}px"><defs>${p.defs}</defs><circle cx="8" cy="8" r="7" fill="${p.fill}" stroke="rgba(0,0,0,.25)" stroke-width="1"/></svg></span>`;
 }
-function renderPickers() {
-  $("coatpick").innerHTML = COATS.map(c => { const p = paint(c.id, "muji");
-    return `<button type="button" data-coat="${c.id}" aria-pressed="${c.id === coat}"><svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="17" fill="${p.fill}" stroke="rgba(0,0,0,.2)"/></svg>${c.name}</button>`; }).join("");
-  $("patpick").innerHTML = PATS.map(t => { const p = paint(coat, t.id);
-    return `<button type="button" data-pat="${t.id}" aria-pressed="${t.id === pat}"><svg viewBox="0 0 40 40"><defs>${p.defs}</defs><circle cx="20" cy="20" r="17" fill="${p.fill}" stroke="rgba(0,0,0,.2)"/></svg>${t.name}</button>`; }).join("");
-  const st = stone(42, 30, 34, 19, coat, pat);
-  $("coatprev").innerHTML = `<defs>${st.defs}</defs><ellipse cx="42" cy="48" rx="38" ry="4" fill="#d9d6cd"/>${st.svg}`;
-  $("coatpick").querySelectorAll("[data-coat]").forEach(b => b.onclick = () => { coat = b.dataset.coat; renderPickers(); });
-  $("patpick").querySelectorAll("[data-pat]").forEach(b => b.onclick = () => { pat = b.dataset.pat; renderPickers(); });
+// 色と柄の選択肢を描く（はじまりの画面と、歩く画面のメニューで使う）
+function drawPickers(ids, st, onChange) {
+  $(ids[0]).innerHTML = COATS.map(c => { const p = paint(c.id, "muji");
+    return `<button type="button" data-coat="${c.id}" aria-pressed="${c.id === st.coat}"><svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="17" fill="${p.fill}" stroke="rgba(0,0,0,.2)"/></svg>${c.name}</button>`; }).join("");
+  $(ids[1]).innerHTML = PATS.map(t => { const p = paint(st.coat, t.id);
+    return `<button type="button" data-pat="${t.id}" aria-pressed="${t.id === st.pat}"><svg viewBox="0 0 40 40"><defs>${p.defs}</defs><circle cx="20" cy="20" r="17" fill="${p.fill}" stroke="rgba(0,0,0,.2)"/></svg>${t.name}</button>`; }).join("");
+  const sn = stone(42, 30, 34, 19, st.coat, st.pat);
+  $(ids[2]).innerHTML = `<defs>${sn.defs}</defs><ellipse cx="42" cy="48" rx="38" ry="4" fill="#d9d6cd"/>${sn.svg}`;
+  $(ids[0]).querySelectorAll("[data-coat]").forEach(b => b.onclick = () => { st.coat = b.dataset.coat; onChange(); });
+  $(ids[1]).querySelectorAll("[data-pat]").forEach(b => b.onclick = () => { st.pat = b.dataset.pat; onChange(); });
 }
+const startSt = { get coat() { return coat; }, set coat(v) { coat = v; }, get pat() { return pat; }, set pat(v) { pat = v; } };
+function renderPickers() { drawPickers(["coatpick", "patpick", "coatprev"], startSt, renderPickers); }
 renderPickers();
 
 /* ---------- はじまり ---------- */
@@ -628,11 +648,56 @@ async function pileItems() {
   for (const x of local) m.set(x.id, { id: x.id, ts: x.ts, color: x.color || coat, pattern: x.pattern || pat });
   return [...m.values()].sort((a, b) => a.ts - b.ts);
 }
+function drawMeStone() {
+  const sn = stone(30, 19, 26, 15, coat, pat);
+  $("mestonesvg").innerHTML = `<defs>${sn.defs}</defs><ellipse cx="30" cy="36" rx="27" ry="3" fill="#d9d6cd"/>${sn.svg}`;
+}
 async function renderWalk() {
+  drawMeStone();
   drawPile(await pileItems());
   $("count").textContent = "";
   renderSyncLine();
 }
+
+/* ---------- じぶんの猫のメニュー（名前・色・柄・リセット） ---------- */
+const meSt = { coat, pat };
+function renderMePickers() { drawPickers(["mecoatpick", "mepatpick", "meprev"], meSt, renderMePickers); }
+$("mestone").onclick = () => {
+  meSt.coat = coat; meSt.pat = pat; $("mename").value = ls.get("cat") || "";
+  renderMePickers(); $("mesheet").classList.add("on");
+};
+$("meclose").onclick = () => $("mesheet").classList.remove("on");
+$("mesheet").onclick = e => { if (e.target === $("mesheet")) $("mesheet").classList.remove("on"); };
+$("mesave").onclick = async () => {
+  const name = $("mename").value.trim();
+  if (!name) { $("mename").focus(); return; }
+  const changed = name !== (ls.get("cat") || "") || meSt.coat !== coat || meSt.pat !== pat;
+  coat = meSt.coat; pat = meSt.pat;
+  ls.set("cat", name); ls.set("coat", coat); ls.set("pat", pat);
+  $("catname").value = name; renderPickers();
+  $("mesheet").classList.remove("on");
+  if (changed) { await restyleMine(); toast("変えました"); }
+  renderWalk();
+};
+// これまでの自分の記録も、新しい名前・色・柄にそろえる
+async function restyleMine() {
+  const patch = { cat: ls.get("cat"), color: coat, pattern: pat };
+  try { for (const m of await allSpots()) { Object.assign(m, patch); await putSpot(plain(m)); } } catch (e) {}
+  if (draft) Object.assign(draft, patch);
+  rows.forEach(r => { if (isMine(r)) Object.assign(r, patch); });
+  ls.set("restyle", "1"); await flushRestyle();
+}
+async function flushRestyle() {
+  if (!SHARE || !ls.get("restyle")) return;
+  try {
+    await api("PATCH", "/rest/v1/spots?device=eq." + encodeURIComponent(DEVICE) + "&kind=neq.hide", { cat: ls.get("cat"), color: coat, pattern: pat }, { Prefer: "return=minimal" });
+    ls.set("restyle", "");
+  } catch (e) {}
+}
+$("mereset").onclick = async () => {
+  $("mesheet").classList.remove("on");
+  if (await resetDevice()) { $("catname").value = ""; checkName(); show("start"); toast("リセットしました"); syncNow(); }
+};
 
 /* ---------- 撮影 ---------- */
 let draft = null;
@@ -1257,7 +1322,7 @@ async function syncNow() {
   if (resetAt) purgeOld();
   if (current === "list") renderList();   // 変化がなければ描き直さない（renderList側で判断）
   if (current === "all" && sentAny) loadAll();   // 送れた記録の「まだ送れていません」を消す
-  flushHides();
+  flushHides(); flushRestyle();
 }
 function renderSyncLine() {
   const el = $("syncline");
