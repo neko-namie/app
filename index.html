@@ -416,7 +416,7 @@ const CONFIG = {
   bucket: "neko"
 };
 const SHARE = !!(CONFIG.url && CONFIG.key);
-const VERSION = "0.32";
+const VERSION = "0.33";
 const HOME = [37.49227971796616, 140.98456393696253];   // 地図の初期位置
 
 const QUESTIONS = [
@@ -515,6 +515,8 @@ function show(id) {
   document.querySelectorAll(".screen").forEach(s => s.classList.toggle("on", s.id === id));
   current = id; window.scrollTo(0, 0);
   const ver = document.getElementById("ver"); if (ver) ver.hidden = id !== "start";   // 版の番号は最初の画面だけ
+  // 位置情報は、写真を撮る画面と地図を見ている間だけ取る（電池のため）
+  if (!STAFF && (id === "camera" || id === "all" || id === "list")) startWatch(); else stopWatch();
   if (id === "walk") renderWalk();
   if (id === "list") renderList(true);
   if (id === "all") openAll();
@@ -584,7 +586,7 @@ $("go").onclick = () => {
   if (!name) { $("catname").focus(); return; }
   ls.set("cat", name); ls.set("coat", coat); ls.set("pat", pat);
   if (!ls.get("start")) ls.set("start", String(Date.now()));
-  startWatch();   // 最初に位置情報の許可をとっておく
+  primeLocation();   // 最初に位置情報の許可をとっておく（取り続けはしない）
   show("walk");
 };
 
@@ -836,8 +838,23 @@ function startWatch() {
       lastPos = { lat: +p.coords.latitude.toFixed(6), lng: +p.coords.longitude.toFixed(6), acc: Math.round(p.coords.accuracy), t: Date.now() };
       gpsMsg(""); updateMe();
     }, e => {
-      if (e.code === 1) { gpsMsg("位置情報がオフになっています。記録が地図に表示されません（スタッフに声をかけてください）"); watchId = null; }
+      if (e.code === 1) { gpsMsg(GPS_OFF); stopWatch(); }
     }, { enableHighAccuracy: true, maximumAge: 10000, timeout: 30000 });
+  } catch (e) {}
+}
+function stopWatch() {
+  if (watchId != null) { try { navigator.geolocation.clearWatch(watchId); } catch (e) {} }
+  watchId = null;
+}
+const GPS_OFF = "位置情報がオフになっています。記録が地図に表示されません（スタッフに声をかけてください）";
+// 最初に一度だけ位置を取り、許可をもらっておく（取り続けはしない）
+function primeLocation() {
+  if (!navigator.geolocation) return;
+  try {
+    navigator.geolocation.getCurrentPosition(p => {
+      lastPos = { lat: +p.coords.latitude.toFixed(6), lng: +p.coords.longitude.toFixed(6), acc: Math.round(p.coords.accuracy), t: Date.now() };
+      gpsMsg("");
+    }, e => { if (e.code === 1) gpsMsg(GPS_OFF); }, { enableHighAccuracy: true, timeout: 30000, maximumAge: 60000 });
   } catch (e) {}
 }
 function setPos(d, p) {
@@ -1058,6 +1075,7 @@ function drawMyMap(items) {
   }
   setTimeout(() => mymap.invalidateSize(), 80);
   mylayer.clearLayers();
+  drawTrails(mylayer, items.map(x => Object.assign({}, x.s, { device: "me", color: x.s.color || coat })));
   const pts = [];
   items.forEach(({ s, img, aus, time }) => {
     if (s.lat == null || s.lng == null) return;
@@ -1229,12 +1247,14 @@ window.addEventListener("online", syncNow);
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) {
     syncNow();
+    if (!STAFF && ["camera", "all", "list"].includes(current)) startWatch();
     if (current === "still" && !stillDone) { try { navigator.wakeLock.request("screen").then(w => { wake = w; }, () => {}); } catch (e) {} }
     return;
   }
   // 画面を離れたら、カメラと録音は止める（戻ったときに固まらないように）
   if (current === "camera") { closeCamera(); show("walk"); }
   if (recording) stopRec();
+  stopWatch();
 });
 setInterval(syncNow, 30000);
 
@@ -1357,11 +1377,28 @@ function drawChips() {
   $("catlist").innerHTML = [...new Set(rows.map(r => r.cat).filter(Boolean))].map(c => `<option value="${esc(c)}">`).join("");
 }
 function stones(id) { return 1 + layersOf(id).length; }
+// 足跡：同じ猫（同じスマホ）が記録した場所を、時間の順に控えめな点線でつなぐ
+function drawTrails(target, list) {
+  const by = new Map();
+  for (const r of list) {
+    if (r.lat == null || r.lng == null || r.kind === "talk") continue;
+    const k = r.device || r.cat || "?";
+    if (!by.has(k)) by.set(k, []);
+    by.get(k).push(r);
+  }
+  for (const arr of by.values()) {
+    if (arr.length < 2) continue;
+    arr.sort((a, b) => a.ts - b.ts);
+    const col = coatOf(arr[arr.length - 1].color).d;
+    L.polyline(arr.map(r => [r.lat, r.lng]), { color: col, weight: 3, opacity: .45, dashArray: "1 8", lineCap: "round", interactive: false }).addTo(target);
+  }
+}
 function drawAll() {
   drawChips();
   const sp = spotsOf(), shown = sp.filter(r => !selCat || r.cat === selCat);
   if (map && layer) {
     layer.clearLayers(); meMarker = null;
+    drawTrails(layer, rows.filter(r => !selCat || r.cat === selCat));
     const pts = [];
     shown.filter(r => r.lat != null && r.lng != null).forEach(r => {
       const n = stones(r.id);
@@ -1547,7 +1584,7 @@ async function resetDevice() {
     if (done) { $("catname").value = ""; checkName(); show("start"); toast("リセットしました"); syncNow(); return; }
   }
   if (STAFF) { show("all"); return; }   // スタッフは最初からみんなの記録
-  if (ls.get("start") && ls.get("cat")) { startWatch(); show("walk"); } else show("start");
+  if (ls.get("start") && ls.get("cat")) show("walk"); else show("start");
   syncNow(); loadAll();
 })();
 // 圏外でもアプリを開けるよう、アプリ本体をスマホに保存しておく
