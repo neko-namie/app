@@ -422,7 +422,7 @@ audio{width:100%;margin-top:6px}
   <label style="margin-top:14px">柄</label>
   <div class="coatrow"><div class="picker" id="mepatpick"></div><svg class="preview" id="meprev" viewBox="0 0 84 54" aria-hidden="true"></svg></div>
   <div class="row" style="margin-top:20px;justify-content:center"><button class="btn primary" id="mesave" style="flex:0 1 50%">保存</button></div>
-  <div class="row" style="margin-top:14px;justify-content:center"><button class="link" id="meclose">やめる</button></div>
+  <div class="row" style="margin-top:14px;justify-content:center"><button class="link" id="meclose">もどる</button></div>
   <div class="row" style="justify-content:flex-end"><button class="link" id="mereset" style="color:#b3261e;font-size:12px;min-height:0;padding:4px 0">リセット</button></div>
 </div></div>
 <div class="dlg" id="dlg"><div class="box"><p id="dlgmsg"></p><div class="row"><button class="btn ghost" id="dlgno">やめる</button><button class="btn primary" id="dlgyes">はい</button></div></div></div>
@@ -439,7 +439,7 @@ const CONFIG = {
   mapKey: "cb1_5kst_1_c96f5b07676ba0a971f9c141"   // CARTO の地図キー（https://carto.com/basemaps/apikey/ で無料取得）。空なら国土地理院の淡色地図
 };
 const SHARE = !!(CONFIG.url && CONFIG.key);
-const VERSION = "0.43";
+const VERSION = "0.44";
 const HOME = [37.49227971796616, 140.98456393696253];   // 地図の初期位置
 
 const QUESTIONS = [
