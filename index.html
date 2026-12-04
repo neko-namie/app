@@ -69,7 +69,9 @@ label{display:block;font-size:15px;color:var(--sub);margin:0 0 6px}
 .sw svg{width:16px;height:16px;display:block}
 .card .edit{display:flex;flex-direction:column;gap:10px;margin-top:8px}
 .card .edit textarea{min-height:90px}
-.count{text-align:center;color:var(--sub);font-size:15px;margin:4px 0 18px}
+.count{text-align:center;color:var(--sub);font-size:15px;margin:4px 0 0}
+.count:empty{display:none}
+.walkmsg{text-align:center;font-size:17px;margin:6px 0 16px;text-wrap:balance;word-break:auto-phrase}
 .crouch{width:100%;min-height:84px;font-size:22px;border-radius:14px}
 
 /* still */
@@ -253,7 +255,6 @@ audio{width:100%;margin-top:6px}
     </svg>
     <div>
       <h1 class="hand">猫になって<br>歩く</h1>
-      <p class="sub">気になった場所でしゃがんで、写真を一枚。<br>それから1分間、ただそこにいてください。</p>
     </div>
     <div>
       <label for="catname">あなたはなんという猫？</label>
@@ -277,6 +278,7 @@ audio{width:100%;margin-top:6px}
   </div>
   <div class="cairn"><svg id="cairn" viewBox="0 0 300 200" preserveAspectRatio="xMidYMax meet" aria-hidden="true"></svg></div>
   <p class="count" id="count"></p>
+  <p class="walkmsg">気になった場所でしゃがんで、写真を撮ってみよう</p>
   <div class="walkbtns">
   <button class="btn sunbtn crouch" id="crouch">
     <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
@@ -412,7 +414,7 @@ const CONFIG = {
   bucket: "neko"
 };
 const SHARE = !!(CONFIG.url && CONFIG.key);
-const VERSION = "0.29";
+const VERSION = "0.30";
 const HOME = [37.49227971796616, 140.98456393696253];   // 地図の初期位置
 
 const QUESTIONS = [
