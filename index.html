@@ -158,12 +158,12 @@ audio{width:100%;margin-top:6px}
 #allcards{padding:0 22px}
 .allinfo{font-size:13px;color:var(--sub);padding:8px 22px 0}
 .pm{width:52px;height:62px;position:relative;--c:#fff;filter:drop-shadow(0 2px 3px rgba(0,0,0,.3))}
-.pm .ph{position:absolute;left:0;top:0;width:52px;height:52px;border-radius:50%;background:var(--c);padding:3px;box-sizing:border-box;overflow:hidden}
-.pm .ph span{display:block;width:100%;height:100%;border-radius:50%;overflow:hidden;background:#9a9d97;background-clip:padding-box;border:2px solid var(--k,transparent);box-sizing:border-box}
+.pm .ph{position:absolute;left:0;top:0;width:52px;height:52px;border-radius:50%;background:var(--c);padding:4px;box-sizing:border-box}
+.pm .ph span{display:block;width:100%;height:100%;border-radius:50%;overflow:hidden;background:#9a9d97}
 .leaflet-container .leaflet-marker-pane .pm img{width:100%!important;height:100%!important;max-width:none!important;object-fit:cover;border-radius:50%;display:block}
 .pm::after{content:"";position:absolute;left:50%;top:48px;margin-left:-8px;border-style:solid;border-width:13px 8px 0;border-color:var(--c) transparent transparent}
 .leaflet-container .leaflet-tile-container img.leaflet-tile{width:256.5px!important;height:256.5px!important}
-.pm.titled{--c:var(--sun)}
+.pm.titled .ph{box-shadow:0 0 0 3px var(--sun)}
 .pm.dim{opacity:.35}
 .pm b{position:absolute;top:-6px;right:-8px;min-width:22px;height:22px;padding:0 5px;border-radius:6px;background:var(--ink);color:#fff;
   font:700 12px/22px "Zen Kaku Gothic New",sans-serif;text-align:center}
@@ -416,7 +416,7 @@ const CONFIG = {
   bucket: "neko"
 };
 const SHARE = !!(CONFIG.url && CONFIG.key);
-const VERSION = "0.34";
+const VERSION = "0.35";
 const HOME = [37.49227971796616, 140.98456393696253];   // 地図の初期位置
 
 const QUESTIONS = [
@@ -1079,7 +1079,7 @@ function drawMyMap(items) {
   const pts = [];
   items.forEach(({ s, img, aus, time }) => {
     if (s.lat == null || s.lng == null) return;
-    const icon = L.divIcon({ className: "", iconSize: [52, 62], iconAnchor: [26, 61], popupAnchor: [0, -58], html: `<div class="pm" style="--k:${coatOf(s.color || coat).c}"><div class="ph"><span>${img ? `<img src="${img}" alt="">` : ""}</span></div></div>` });
+    const icon = L.divIcon({ className: "", iconSize: [52, 62], iconAnchor: [26, 61], popupAnchor: [0, -58], html: `<div class="pm" style="--c:${coatOf(s.color || coat).c}"><div class="ph"><span>${img ? `<img src="${img}" alt="">` : ""}</span></div></div>` });
     const pop = `<div class="pop">${img ? `<img src="${img}" alt="">` : ""}<div class="c">${time}</div>
       <div class="t">${esc(s.text || "")}</div></div>`;
     L.marker([s.lat, s.lng], { icon }).bindPopup(pop, { maxWidth: 240 }).addTo(mylayer);
@@ -1403,7 +1403,7 @@ function drawAll() {
     shown.filter(r => r.lat != null && r.lng != null).forEach(r => {
       const n = stones(r.id);
       const icon = L.divIcon({ className: "", iconSize: [52, 62], iconAnchor: [26, 61],
-        html: `<div class="pm${r.title ? " titled" : ""}"${r.color ? ` style="--k:${coatOf(r.color).c}"` : ""}><div class="ph"><span>${imgHTML(r.photo_path)}</span></div>${n > 1 ? `<b>${n}</b>` : ""}</div>` });
+        html: `<div class="pm${r.title ? " titled" : ""}"${r.color ? ` style="--c:${coatOf(r.color).c}"` : ""}><div class="ph"><span>${imgHTML(r.photo_path)}</span></div>${n > 1 ? `<b>${n}</b>` : ""}</div>` });
       L.marker([r.lat, r.lng], { icon, zIndexOffset: r.title ? 1000 : 0 }).on("click", () => openDetail(r.id)).addTo(layer);
       pts.push([r.lat, r.lng]);
     });
