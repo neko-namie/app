@@ -439,7 +439,7 @@ const CONFIG = {
   mapKey: "cb1_5kst_1_c96f5b07676ba0a971f9c141"   // CARTO の地図キー（https://carto.com/basemaps/apikey/ で無料取得）。空なら国土地理院の淡色地図
 };
 const SHARE = !!(CONFIG.url && CONFIG.key);
-const VERSION = "0.44";
+const VERSION = "0.45";
 const HOME = [37.49227971796616, 140.98456393696253];   // 地図の初期位置
 
 const QUESTIONS = [
@@ -1464,9 +1464,7 @@ async function loadAll() {
     prefetchPhotos();
   } catch (e) { offline = true; }
   if (seq >= loadApplied) rows = await mergeLocal(serverRows.filter(r => !isHidden(r)));
-  const sp = spotsOf();
-  $("allinfo").textContent = (offline ? "電波がないため、前に読み込んだ記録を表示しています。" : "")
-    + `${sp.length}個のスポット・${new Set(rows.filter(r => r.kind !== "talk").map(r => r.cat)).size}匹の猫`;
+  $("allinfo").textContent = offline ? "電波がないため、前に読み込んだ記録を表示しています" : "";
   // 再生中の音声や開いている詳細を閉じないよう、変化があったときだけ描き直す
   const sig = JSON.stringify(rows.map(r => [r.id, r.text, r.photo_path, r.audio_path, r.lat, r.lng, r.cat, r.title, r.parent_id, r.color, r.pattern, r._unsent, r._ver]));
   if (sig === lastSig) { reopen(); return; }
