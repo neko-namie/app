@@ -177,6 +177,12 @@ audio{width:100%;margin-top:6px}
 .leaflet-container .leaflet-tile-container img.leaflet-tile{mix-blend-mode:plus-lighter}
 .pm.titled .ph{box-shadow:0 0 0 3px var(--sun)}
 .pm.dim{opacity:.35}
+.pm.sel{transform:scale(1.25);transform-origin:50% 100%}
+.pm.sel .ph:not(.back){box-shadow:0 0 0 3px var(--ink)}
+.pm.sel::before{content:"";position:absolute;left:50%;top:61px;width:14px;height:6px;margin-left:-7px;border-radius:50%;background:var(--ink);opacity:.5}
+.dthumb{display:none}
+.staffmode .dthumb{display:block;border:0;padding:0;background:none;cursor:zoom-in;line-height:0}
+.staffmode .dthumb img{width:150px;aspect-ratio:3/2;object-fit:cover;border-radius:8px}
 .pm .ph.back{transform:translate(6px,-5px);opacity:.75}
 .pm.grp b{background:var(--sun);color:var(--ink)}
 .marker-cluster{background:none!important}
@@ -453,7 +459,7 @@ const CONFIG = {
   mapKey: "cb1_5kst_1_c96f5b07676ba0a971f9c141"   // CARTO の地図キー（https://carto.com/basemaps/apikey/ で無料取得）。空なら国土地理院の淡色地図
 };
 const SHARE = !!(CONFIG.url && CONFIG.key);
-const VERSION = "0.50";
+const VERSION = "0.51";
 const HOME = [37.49227971796616, 140.98456393696253];   // 地図の初期位置
 
 const QUESTIONS = [
@@ -1507,7 +1513,8 @@ async function openAll() {
       maxClusterRadius: 46, showCoverageOnHover: false, spiderfyOnMaxZoom: true, zoomToBoundsOnClick: true, spiderfyDistanceMultiplier: 2.2,
       iconCreateFunction: c => {
         const ms = c.getAllChildMarkers().map(m => m.options.row).filter(Boolean);
-        const top = ms.find(r => r.title) || ms.slice().sort((a, b) => b.ts - a.ts)[0] || {};
+        const top = Object.assign({}, ms.find(r => r.id === openId) || ms.find(r => r.title) || ms.slice().sort((a, b) => b.ts - a.ts)[0] || {});
+        top._sel = ms.some(r => r.id === openId);
         return L.divIcon({ className: "", iconSize: [52, 62], iconAnchor: [26, 61], html: pinHTML(top, ms.length, true) });
       }
     }).addTo(map) : layer;
@@ -1603,7 +1610,7 @@ function drawAll() {
     const pts = [];
     shown.filter(r => r.lat != null && r.lng != null).forEach(r => {
       const icon = L.divIcon({ className: "", iconSize: [52, 62], iconAnchor: [26, 61], html: pinHTML(r, stones(r.id), false) });
-      L.marker([r.lat, r.lng], { icon, row: r, zIndexOffset: r.title ? 1000 : 0 }).on("click", () => openDetail(r.id)).addTo(pins);
+      L.marker([r.lat, r.lng], { icon, row: r, zIndexOffset: r.id === openId ? 3000 : r.title ? 1000 : 0 }).on("click", () => openDetail(r.id)).addTo(pins);
       pts.push([r.lat, r.lng]);
     });
     updateMe();
@@ -1623,9 +1630,20 @@ function drawAll() {
   box.querySelectorAll("[data-open]").forEach(c => c.onclick = () => openDetail(c.dataset.open));
   if (openId) renderDetail();
 }
+// 選んでいるピンだけ描き直す（まとまったピンや広げたピンはそのまま）
+function markSelected() {
+  if (!map || !pins) return;
+  pins.eachLayer(m => {
+    const r = m.options && m.options.row; if (!r) return;
+    m.setIcon(L.divIcon({ className: "", iconSize: [52, 62], iconAnchor: [26, 61], html: pinHTML(r, stones(r.id), false) }));
+    m.setZIndexOffset(r.id === openId ? 3000 : r.title ? 1000 : 0);
+  });
+  if (pins.refreshClusters) pins.refreshClusters();
+}
 // 地図のピン（まとめたピンは後ろにもう1枚重ねて、まとめた数を出す）
 function pinHTML(r, n, group) {
-  return `<div class="pm${r.title ? " titled" : ""}${group ? " grp" : ""}"${r.color ? ` style="--c:${coatOf(r.color).c}"` : ""}>${group ? '<div class="ph back"></div>' : ""}<div class="ph"><span>${rowImg(r)}</span></div>${n > 1 ? `<b>${n}</b>` : ""}</div>`;
+  const sel = openId && (group ? r._sel : r.id === openId);
+  return `<div class="pm${r.title ? " titled" : ""}${group ? " grp" : ""}${sel ? " sel" : ""}"${r.color ? ` style="--c:${coatOf(r.color).c}"` : ""}>${group ? '<div class="ph back"></div>' : ""}<div class="ph"><span>${rowImg(r)}</span></div>${n > 1 ? `<b>${n}</b>` : ""}</div>`;
 }
 function updateMe() {
   if (!map || !layer || !lastPos) return;
@@ -1655,7 +1673,7 @@ const ICON = {
 };
 const myActs = r => `<div class="myacts"><span><button class="ibtn" data-myedit="${esc(r.id)}" aria-label="文字を直す">${ICON.edit}</button>${!r.parent_id && (r.photo_path || r._img) ? `<button class="ibtn" data-myretake="${esc(r.id)}" aria-label="写真を撮り直す">${ICON.cam}</button>` : ""}</span><button class="ibtn" data-mydel="${esc(r.id)}" aria-label="消す">${ICON.del}</button></div>`;
 function openDetail(id) {
-  openId = id; openSig = "";
+  openId = id; openSig = ""; markSelected();   // 選んだピンを目立たせる
   $("detail").hidden = false;
   if (window.innerWidth < 900) $("detail").scrollTop = 0;
   renderDetail(true);
@@ -1667,7 +1685,12 @@ function showPhotoPop() {
   if (!STAFF || window.innerWidth < 900 || !sp || !sp.photo_path) { $("photopop").hidden = true; return; }
   $("photopopimg").src = pubURL(sp.photo_path); $("photopop").hidden = false;
 }
-$("photopopclose").onclick = () => { $("photopop").hidden = true; };
+$("photopopclose").onclick = () => {
+  $("photopop").hidden = true;
+  // 写真を閉じたら、選んでいるピンが見えるように地図を動かす
+  const sp = rows.find(r => r.id === openId);
+  if (map && sp && sp.lat != null) { try { map.panInside([sp.lat, sp.lng], { padding: [60, 80] }); } catch (e) {} }
+};
 function renderDetail(force) {
   const sp = rows.find(r => r.id === openId);
   if (!sp) { $("dbody").innerHTML = '<p class="dempty">地図のピンを押すと、ここに表示されます</p>'; $("dlayers").innerHTML = ""; $("dstaff").hidden = true; $("drevisit").hidden = true; return; }
@@ -1678,10 +1701,12 @@ function renderDetail(force) {
   $("dbody").innerHTML = `
     ${sp.title ? `<p class="dtitle"><span class="ttlbadge">${esc(sp.title)}</span></p>` : ""}
     ${sp._img ? `<img class="dphoto" src="${sp._img}" alt="">` : sp.photo_path ? `<img class="dphoto" src="${pubURL(sp.photo_path)}" alt="">` : ""}
+    ${STAFF && sp.photo_path ? `<button class="dthumb" id="dthumb" aria-label="写真を大きく見る">${imgHTML(sp.photo_path)}</button>` : ""}
     <div class="dmeta"><b>${swOf(sp.cat)}${esc(sp.cat || "")}</b><span>${hhmm(sp.ts)}</span>${sp._unsent ? '<span class="tag">まだ送れていません</span>' : ""}</div>
     ${STAFF ? "" : sp.text ? `<p class="dtext">${esc(sp.text)}</p>` : isMine(sp) ? '<p class="dtext sub">（言葉なし）</p>' : ""}
     ${isMine(sp) ? myActs(sp) : ""}
     ${audiosHTML(sp)}`;
+  if ($("dthumb")) $("dthumb").onclick = () => { showPhotoPop(true); };
   $("detail").querySelectorAll("[data-myedit]").forEach(b => b.onclick = () => editMine(b.dataset.myedit, b));
   $("detail").querySelectorAll("[data-myretake]").forEach(b => b.onclick = () => {
     retakeId = b.dataset.myretake; pendingParent = null;
@@ -1732,7 +1757,7 @@ async function delMine(id) {
   if (openId === id) { openId = null; $("detail").hidden = true; }
   rows = rows.filter(r => !isHidden(r)); lastSig = ""; drawAll(); renderDetail(true); renderWalk(); loadAll();
 }
-$("dclose").onclick = () => { $("detail").hidden = true; openId = null; };
+$("dclose").onclick = () => { $("detail").hidden = true; openId = null; $("photopop").hidden = true; markSelected(); };
 async function patchSpot(id, data) {
   try { await api("PATCH", "/rest/v1/spots?id=eq." + encodeURIComponent(id), data, { Prefer: "return=minimal" }); return true; }
   catch (e) { toast("保存できませんでした（追加のSQLを実行したか確認してください）"); return false; }
