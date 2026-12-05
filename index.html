@@ -196,17 +196,17 @@ audio{width:100%;margin-top:6px}
 #detail .edit textarea{width:100%;min-height:90px}
 #detail .edit .row{margin-top:8px}
 #printcard{display:none}
-@page{size:127mm 89mm;margin:0}
+@page{size:119mm 89mm;margin:0}
 @media print{
   html,body{background:#fff!important;margin:0;padding:0}
   body>*:not(#printcard){display:none!important}
   #printcard{display:block!important}
   *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
-.pc{width:127mm;height:89mm;box-sizing:border-box;padding:4.5mm 4.5mm 0;background:#fbf8f1;display:flex;flex-direction:column;font-family:"Zen Kaku Gothic New",sans-serif;color:#262a28;overflow:hidden;page-break-after:avoid}
-.pc .pcph{width:118mm;height:78.67mm;overflow:hidden;background:#ddd}
+.pc{width:119mm;height:89mm;box-sizing:border-box;padding:0 4.5mm;justify-content:center;background:#fbf8f1;display:flex;flex-direction:column;font-family:"Zen Kaku Gothic New",sans-serif;color:#262a28;overflow:hidden;page-break-after:avoid}
+.pc .pcph{width:110mm;height:73.33mm;flex:none;overflow:hidden;background:#ddd}
 .pc .pcph img{width:100%;height:100%;object-fit:cover;display:block}
-.pc .pccap{flex:1;display:flex;justify-content:space-between;align-items:center;font-size:6.5pt;letter-spacing:.08em;color:#4a4e4b;white-space:nowrap}
+.pc .pccap{height:6mm;flex:none;display:flex;justify-content:space-between;align-items:center;font-size:6.5pt;letter-spacing:.08em;color:#4a4e4b;white-space:nowrap}
 .pc .pccap span{display:flex;align-items:center;gap:1.6mm;overflow:hidden}
 .pc .pccap i{display:inline-block;width:1.8mm;height:1.8mm;border-radius:50%;background:var(--pcc);box-shadow:0 0 0 .15mm rgba(0,0,0,.25);flex:none}
 .pc .pccap em{font-style:normal;color:#9a9e99;letter-spacing:.14em}
@@ -440,7 +440,7 @@ audio{width:100%;margin-top:6px}
         <datalist id="catlist"></datalist>
         <textarea id="dtalk" placeholder="コメント"></textarea>
         <div class="row" style="margin:10px 0 0"><button class="btn primary wide" id="dtalkadd">重ねる</button></div>
-        <div class="row" style="margin:18px 0 0;justify-content:space-between"><button class="btn ghost" id="dprint" style="flex:none">L判で印刷</button><button class="link" id="dhide" style="color:#b3261e">このスポットを消す</button></div>
+        <div class="row" style="margin:18px 0 0;justify-content:space-between"><button class="btn ghost" id="dprint" style="flex:none">印刷</button><button class="link" id="dhide" style="color:#b3261e">このスポットを消す</button></div>
       </div>
       <div id="dlayers"></div>
     </aside>
@@ -477,7 +477,7 @@ const CONFIG = {
   mapKey: "cb1_5kst_1_c96f5b07676ba0a971f9c141"   // CARTO の地図キー（https://carto.com/basemaps/apikey/ で無料取得）。空なら国土地理院の淡色地図
 };
 const SHARE = !!(CONFIG.url && CONFIG.key);
-const VERSION = "0.54";
+const VERSION = "0.55";
 const HOME = [37.49227971796616, 140.98456393696253];   // 地図の初期位置
 
 const QUESTIONS = [
