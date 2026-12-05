@@ -203,7 +203,7 @@ audio{width:100%;margin-top:6px}
   #printcard{display:block!important}
   *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
-.pc{width:119mm;height:89mm;box-sizing:border-box;padding:0 4.5mm;justify-content:center;background:#fbf8f1;display:flex;flex-direction:column;font-family:"Zen Kaku Gothic New",sans-serif;color:#262a28;overflow:hidden;page-break-after:avoid}
+.pc{width:119mm;height:89mm;box-sizing:border-box;padding:0 4.5mm;justify-content:center;background:#fff;display:flex;flex-direction:column;font-family:"Zen Kaku Gothic New",sans-serif;color:#262a28;overflow:hidden;page-break-after:avoid}
 .pc .pcph{width:110mm;height:73.33mm;flex:none;overflow:hidden;background:#ddd}
 .pc .pcph img{width:100%;height:100%;object-fit:cover;display:block}
 .pc .pccap{height:6mm;flex:none;display:flex;justify-content:space-between;align-items:center;font-size:6.5pt;letter-spacing:.08em;color:#4a4e4b;white-space:nowrap}
@@ -477,7 +477,7 @@ const CONFIG = {
   mapKey: "cb1_5kst_1_c96f5b07676ba0a971f9c141"   // CARTO の地図キー（https://carto.com/basemaps/apikey/ で無料取得）。空なら国土地理院の淡色地図
 };
 const SHARE = !!(CONFIG.url && CONFIG.key);
-const VERSION = "0.55";
+const VERSION = "0.56";
 const HOME = [37.49227971796616, 140.98456393696253];   // 地図の初期位置
 
 const QUESTIONS = [
