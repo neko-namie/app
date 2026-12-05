@@ -195,6 +195,24 @@ audio{width:100%;margin-top:6px}
 .ibtn svg{width:20px;height:20px}
 #detail .edit textarea{width:100%;min-height:90px}
 #detail .edit .row{margin-top:8px}
+#printcard{display:none}
+@page{size:89mm 127mm;margin:0}
+@media print{
+  html,body{background:#fff!important;margin:0;padding:0}
+  body>*:not(#printcard){display:none!important}
+  #printcard{display:block!important}
+  *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
+.pc{width:89mm;height:127mm;box-sizing:border-box;padding:6mm 6mm 5mm;background:#fbf8f1;display:flex;flex-direction:column;font-family:"Zen Kaku Gothic New",sans-serif;color:#262a28;overflow:hidden;page-break-after:avoid}
+.pc .pcph{width:77mm;height:51.33mm;border-radius:1.6mm;overflow:hidden;background:#ddd;box-shadow:0 .4mm 1.2mm rgba(0,0,0,.18)}
+.pc .pcph img{width:100%;height:100%;object-fit:cover;display:block}
+.pc .pcbody{flex:1;display:flex;flex-direction:column;justify-content:center;gap:3mm;padding:2mm 1mm 0}
+.pc .pcttl{font-size:15pt;font-weight:900;line-height:1.35;letter-spacing:.04em;margin:0}
+.pc .pcttl::before{content:"";display:block;width:8mm;height:.8mm;border-radius:.4mm;background:var(--pcc,#e0b44a);margin-bottom:2.2mm}
+.pc .pcname{display:flex;align-items:center;gap:2mm;font-size:11pt;font-weight:700;margin:0}
+.pc .pcname svg{width:11mm;height:7.4mm;flex:none}
+.pc .pcname small{font-size:7.5pt;font-weight:500;color:#7a7f7b;margin-left:.5mm}
+.pc .pcfoot{display:flex;justify-content:space-between;align-items:flex-end;font-size:6.5pt;letter-spacing:.12em;color:#9a9e99;border-top:.25mm dashed #cfc9bc;padding-top:2mm}
 .me{width:16px;height:16px;border-radius:50%;background:#2f7de1;border:3px solid #fff;box-shadow:0 0 0 6px rgba(47,125,225,.25)}
 /* みんなの記録：絞り込み・詳細 */
 .chips{display:flex;gap:6px;overflow-x:auto;padding:12px 22px 0;scrollbar-width:none}
@@ -425,7 +443,7 @@ audio{width:100%;margin-top:6px}
         <datalist id="catlist"></datalist>
         <textarea id="dtalk" placeholder="コメント"></textarea>
         <div class="row" style="margin:10px 0 0"><button class="btn primary wide" id="dtalkadd">重ねる</button></div>
-        <div class="row" style="margin:18px 0 0;justify-content:flex-end"><button class="link" id="dhide" style="color:#b3261e">このスポットを消す</button></div>
+        <div class="row" style="margin:18px 0 0;justify-content:space-between"><button class="btn ghost" id="dprint" style="flex:none">L判で印刷</button><button class="link" id="dhide" style="color:#b3261e">このスポットを消す</button></div>
       </div>
       <div id="dlayers"></div>
     </aside>
@@ -462,7 +480,7 @@ const CONFIG = {
   mapKey: "cb1_5kst_1_c96f5b07676ba0a971f9c141"   // CARTO の地図キー（https://carto.com/basemaps/apikey/ で無料取得）。空なら国土地理院の淡色地図
 };
 const SHARE = !!(CONFIG.url && CONFIG.key);
-const VERSION = "0.52";
+const VERSION = "0.53";
 const HOME = [37.49227971796616, 140.98456393696253];   // 地図の初期位置
 
 const QUESTIONS = [
@@ -1779,6 +1797,28 @@ $("dtitlesave").onclick = async () => {
   const sp = rows.find(r => r.id === openId); if (!sp) return;
   if (await patchSpot(sp.id, { title: $("dtitle").value.trim() || null })) { toast("タイトルを保存しました"); lastSig = ""; await loadAll(); renderDetail(true); }
 };
+// L判のカードを作って印刷する（写真・タイトル（あれば）・最初に記録した猫の名前）
+$("dprint").onclick = () => {
+  const sp = rows.find(r => r.id === openId); if (!sp) return;
+  if (!sp.photo_path) { toast("写真がないスポットです"); return; }
+  const title = ($("dtitle").value || sp.title || "").trim();
+  const st = stone(30, 20, 26, 16, sp.color || "cha", sp.pattern || "muji");
+  const d = new Date(sp.ts), md = `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, "0")}.${String(d.getDate()).padStart(2, "0")}`;
+  const pc = $("printcard");
+  pc.innerHTML = `<div class="pc" style="--pcc:${coatOf(sp.color || "cha").c}">
+    <div class="pcph"><img alt=""></div>
+    <div class="pcbody">
+      ${title ? `<p class="pcttl">${esc(title)}</p>` : ""}
+      <p class="pcname"><svg viewBox="0 0 60 40" aria-hidden="true"><defs>${st.defs}</defs><ellipse cx="30" cy="37" rx="25" ry="2.5" fill="#e3ddd0"/>${st.svg}</svg>${esc(sp.cat || "")}</p>
+    </div>
+    <div class="pcfoot"><span>猫になって歩く</span><span>NAMIE ${md}</span></div>
+  </div>`;
+  const img = pc.querySelector("img");
+  const go = () => { pc.hidden = false; setTimeout(() => window.print(), 50); };
+  img.onload = go; img.onerror = () => { toast("写真を読み込めませんでした"); };
+  img.src = pubURL(sp.photo_path);
+};
+window.addEventListener("afterprint", () => { $("printcard").hidden = true; });
 $("dhide").onclick = async () => {
   const sp = rows.find(r => r.id === openId); if (!sp) return;
   if (!(await ask("このスポットを画面から消しますか？重なったコメントや記録も一緒に消えます（Supabaseのデータは残ります）。", "消す"))) return;
@@ -1877,5 +1917,7 @@ if ("serviceWorker" in navigator && (location.protocol === "https:" || location.
 }
 }
 </script>
+<!-- L判（89×127mm）に印刷するカード。印刷のときだけ表示する -->
+<div id="printcard" hidden></div>
 </body>
 </html>
