@@ -4,6 +4,8 @@
 
 - アプリ：https://neko-namie.github.io/neko1206/
 - 参加者に配るURL：https://neko-namie.github.io/neko1206/?openExternalBrowser=1 （LINEから開いても自動でブラウザに切り替わる）
+- スタッフ用：https://neko-namie.github.io/neko1206/?staff
+- 試し用（これまでのURL）：https://neko-namie.github.io/app/ 。中身は同じアプリだが、**記録は別**（URLの最初の部分で記録の置き場所が分かれる。Supabaseの `space` 列が `neko1206` の記録が当日用、空の記録がこれまでのもの）。同じスマホで両方を開いても、名前や記録は混ざらない。当日用のURLは GitHub の `neko-namie/neko1206`、試し用は `neko-namie/app` から公開していて、直したら両方に同じものを入れる
 
 ---
 

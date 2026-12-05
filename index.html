@@ -452,6 +452,9 @@ audio{width:100%;margin-top:6px}
 <script>
 {
 /* ===== 設定：Supabaseのプロジェクトを作ったら、ここに2つ貼る ===== */
+// 記録の置き場所：URLの最初の部分で分ける（/app/ はこれまでの記録、/neko1206/ などは別の記録）
+const SPACE = (() => { const seg = location.pathname.split("/")[1] || ""; return seg && seg !== "app" && !/\./.test(seg) ? seg : ""; })();
+const LSP = SPACE ? SPACE + ":" : "";
 const CONFIG = {
   url: "https://kakbilimnzgxvjnlfjrk.supabase.co",   // 例: "https://abcdefgh.supabase.co"
   key: "sb_publishable_RFe9QRAtNywi42JG5txsGg_xlav9I5W",   // Project API keys の anon（または publishable）キー
@@ -459,7 +462,7 @@ const CONFIG = {
   mapKey: "cb1_5kst_1_c96f5b07676ba0a971f9c141"   // CARTO の地図キー（https://carto.com/basemaps/apikey/ で無料取得）。空なら国土地理院の淡色地図
 };
 const SHARE = !!(CONFIG.url && CONFIG.key);
-const VERSION = "0.51";
+const VERSION = "0.52";
 const HOME = [37.49227971796616, 140.98456393696253];   // 地図の初期位置
 
 const QUESTIONS = [
@@ -482,7 +485,7 @@ if (STILL_SEC !== 60) { $("testbadge").textContent = "テストモード：" + S
 let dbp = null;
 function idb() {
   if (!dbp) dbp = new Promise((res, rej) => {
-    const r = indexedDB.open("neko-aruki", 1);
+    const r = indexedDB.open("neko-aruki" + (SPACE ? "-" + SPACE : ""), 1);
     r.onupgradeneeded = () => r.result.createObjectStore("spots", { keyPath: "id" });
     r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
   });
@@ -507,9 +510,9 @@ async function persist(d) {
 }
 const delSpot = id => tx("readwrite", s => s.delete(id));
 // スタッフが「リセット」した時刻より前の記録は、画面に出さない（サーバーのデータは残る）
-let resetAt = (() => { try { return +(localStorage.getItem("resetAt") || 0) || 0; } catch (e) { return 0; } })();
+let resetAt = (() => { try { return +(localStorage.getItem(LSP + "resetAt") || 0) || 0; } catch (e) { return 0; } })();
 // スタッフが「消す」を押した記録のid。画面には出さないが、Supabaseのデータは残る
-let hiddenIds = new Set((() => { try { return JSON.parse(localStorage.getItem("hidden") || "[]"); } catch (e) { return []; } })());
+let hiddenIds = new Set((() => { try { return JSON.parse(localStorage.getItem(LSP + "hidden") || "[]"); } catch (e) { return []; } })());
 const isHidden = r => hiddenIds.has(r.id) || (r.parent_id && hiddenIds.has(r.parent_id));
 const visibleSpots = async () => (await allSpots()).filter(s => s.ts >= resetAt && !isHidden(s));
 async function purgeOld() {
@@ -550,7 +553,7 @@ const allSpots = async () => {
   for (const m of memQueue) if (!list.some(x => x.id === m.id)) list.push(m);
   return list.sort((a, b) => a.ts - b.ts);
 };
-const ls = { get(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }, set(k,v){ try { localStorage.setItem(k,v); } catch(e){} } };
+const ls = { get(k){ try { return localStorage.getItem(LSP + k); } catch(e){ return null; } }, set(k,v){ try { localStorage.setItem(LSP + k, v); } catch(e){} } };
 
 /* ---------- 画面 ---------- */
 let current = "start";
@@ -1321,6 +1324,11 @@ function tfetch(url, opt, ms) {
   return fetch(url, Object.assign({}, opt, { signal: c.signal })).finally(() => clearTimeout(t));
 }
 async function api(method, path, body, extra) {
+  // 記録の置き場所ごとに、読み書きする記録を分ける
+  if (path.startsWith("/rest/v1/spots")) {
+    if (method === "GET") path += "&space=" + (SPACE ? "eq." + encodeURIComponent(SPACE) : "is.null");
+    if (method === "POST" && SPACE && Array.isArray(body)) body = body.map(x => Object.assign({}, x, { space: SPACE }));
+  }
   const r = await tfetch(CONFIG.url + path, {
     method, headers: hdr(Object.assign(body !== undefined ? { "Content-Type": "application/json" } : {}, extra || {})),
     body: body !== undefined ? JSON.stringify(body) : undefined
@@ -1846,7 +1854,7 @@ async function resetDevice() {
   }
   if (!(await ask("この端末の猫の名前と記録をリセットしますか？（送信済みの記録はみんなの記録に残ります）"))) return false;
   try { await tx("readwrite", s => s.clear()); } catch (e) {}
-  try { localStorage.removeItem("cat"); localStorage.removeItem("start"); localStorage.removeItem("restyle"); } catch (e) {}
+  try { localStorage.removeItem(LSP + "cat"); localStorage.removeItem(LSP + "start"); localStorage.removeItem(LSP + "restyle"); } catch (e) {}
   DEVICE = Math.random().toString(36).slice(2, 10); ls.set("device", DEVICE);
   return true;
 }
