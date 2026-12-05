@@ -441,7 +441,7 @@ const CONFIG = {
   mapKey: "cb1_5kst_1_c96f5b07676ba0a971f9c141"   // CARTO の地図キー（https://carto.com/basemaps/apikey/ で無料取得）。空なら国土地理院の淡色地図
 };
 const SHARE = !!(CONFIG.url && CONFIG.key);
-const VERSION = "0.47";
+const VERSION = "0.48";
 const HOME = [37.49227971796616, 140.98456393696253];   // 地図の初期位置
 
 const QUESTIONS = [
@@ -1073,6 +1073,8 @@ async function startRec() {
   startRecog();
 }
 let baseText = "";   // 話しはじめる前に入力欄にあった文字
+let lastInterim = "";   // まだ確定していない聞き取り（iPhoneは確定しないまま聞き取りが切れることがある）
+function keepInterim() { if (lastInterim.trim()) finalText += lastInterim.trim() + " "; lastInterim = ""; }
 function showSpeech(interim) {
   const add = (finalText + (interim || "")).trim();
   $("words").value = baseText + (baseText && add ? "\n" : "") + add;
@@ -1080,7 +1082,7 @@ function showSpeech(interim) {
 function startRecog() {
   if (!SR) return;
   try {
-    recog = new SR(); recog.lang = "ja-JP"; recog.continuous = true; recog.interimResults = true;
+    recog = new SR(); recog.lang = "ja-JP"; recog.continuous = true; recog.interimResults = true; lastInterim = "";
     baseText = $("words").value.trim();
     $("words").readOnly = true;   // 話している間は、入力欄に文字が直接入っていく
     recog.onresult = ev => {
@@ -1089,10 +1091,12 @@ function startRecog() {
         const r = ev.results[i];
         if (r.isFinal) finalText += r[0].transcript + " "; else interim += r[0].transcript;
       }
+      lastInterim = interim;
       showSpeech(interim);
     };
     recog.onerror = e => { if (e && /not-allowed|service-not-allowed|audio-capture/.test(e.error)) recogFails = 99; else recogFails++; };
     recog.onend = () => {
+      keepInterim();   // 確定しないまま切れた言葉も残す
       // 何度も失敗するときは、文字起こしだけあきらめる（録音は続く）
       if (recording && recogFails < 8) { try { recog.start(); } catch (e) {} }
       else if (recogFails >= 8) $("words").readOnly = false;
@@ -1113,6 +1117,7 @@ async function doStopRec() {
   try { recog && recog.stop(); } catch (e) {}
   await Promise.race([recDone || Promise.resolve(), sleep(4000)]);
   await sleep(800);   // 文字起こしの最後の言葉を待つ
+  keepInterim();      // 最後まで確定しなかった言葉も残す
   const t = finalText.trim();
   if (draft === d) { showSpeech(""); $("words").readOnly = false; }   // 途中の文字を確定した文字に置きかえる
   finalText = "";
