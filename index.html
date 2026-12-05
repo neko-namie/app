@@ -441,7 +441,7 @@ const CONFIG = {
   mapKey: "cb1_5kst_1_c96f5b07676ba0a971f9c141"   // CARTO の地図キー（https://carto.com/basemaps/apikey/ で無料取得）。空なら国土地理院の淡色地図
 };
 const SHARE = !!(CONFIG.url && CONFIG.key);
-const VERSION = "0.46";
+const VERSION = "0.47";
 const HOME = [37.49227971796616, 140.98456393696253];   // 地図の初期位置
 
 const QUESTIONS = [
@@ -614,7 +614,7 @@ $("go").onclick = () => {
   if (!name) { $("catname").focus(); return; }
   ls.set("cat", name); ls.set("coat", coat); ls.set("pat", pat);
   if (!ls.get("start")) ls.set("start", String(Date.now()));
-  primeLocation();   // 最初に位置情報の許可をとっておく（取り続けはしない）
+  primePermissions();   // 最初に位置情報とマイクの許可をとっておく（位置は取り続けない・録音はしない）
   show("walk");
 };
 
@@ -921,14 +921,41 @@ function stopWatch() {
 const GPS_OFF = "位置情報がオフになっています。記録が地図に表示されません（スタッフに声をかけてください）";
 // 最初に一度だけ位置を取り、許可をもらっておく（取り続けはしない）
 function primeLocation() {
-  if (!navigator.geolocation) return;
+  return new Promise(done => {
+    if (!navigator.geolocation) return done();
+    const t = setTimeout(done, 30000);
+    const fin = () => { clearTimeout(t); done(); };
+    try {
+      navigator.geolocation.getCurrentPosition(p => {
+        lastPos = { lat: +p.coords.latitude.toFixed(6), lng: +p.coords.longitude.toFixed(6), acc: Math.round(p.coords.accuracy), t: Date.now() };
+        gpsMsg(""); fin();
+      }, e => { if (e.code === 1) gpsMsg(GPS_OFF); fin(); }, { enableHighAccuracy: true, timeout: 30000, maximumAge: 60000 });
+    } catch (e) { fin(); }
+  });
+}
+// 最初に、マイク（と iPhone では音声認識）の許可をもらっておく。録音はしない
+const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+async function primeMic() {
   try {
-    navigator.geolocation.getCurrentPosition(p => {
-      lastPos = { lat: +p.coords.latitude.toFixed(6), lng: +p.coords.longitude.toFixed(6), acc: Math.round(p.coords.accuracy), t: Date.now() };
-      gpsMsg("");
-    }, e => { if (e.code === 1) gpsMsg(GPS_OFF); }, { enableHighAccuracy: true, timeout: 30000, maximumAge: 60000 });
+    if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+      const st = await navigator.mediaDevices.getUserMedia({ audio: true });
+      st.getTracks().forEach(t => t.stop());
+    }
+  } catch (e) { return; }
+  // iPhone は「音声認識」の許可が別にあるので、一瞬だけ聞き取りを始めてすぐ止める
+  const R = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!IOS || !R) return;
+  try {
+    await new Promise(done => {
+      const r = new R(); let t = setTimeout(() => { try { r.abort(); } catch (e) {} done(); }, 8000);
+      r.onstart = () => { clearTimeout(t); try { r.abort(); } catch (e) {} done(); };
+      r.onerror = r.onend = () => { clearTimeout(t); done(); };
+      r.start();
+    });
   } catch (e) {}
 }
+// 位置情報 → マイクの順に、許可のお願いを出す
+async function primePermissions() { await primeLocation(); await primeMic(); }
 function setPos(d, p) {
   if (!p || d.discarded) return;
   if (d.lat != null && d.acc != null && p.acc >= d.acc) return;   // より正確なときだけ上書き
