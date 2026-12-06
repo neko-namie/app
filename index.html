@@ -477,7 +477,7 @@ const CONFIG = {
   mapKey: "cb1_5kst_1_c96f5b07676ba0a971f9c141"   // CARTO の地図キー（https://carto.com/basemaps/apikey/ で無料取得）。空なら国土地理院の淡色地図
 };
 const SHARE = !!(CONFIG.url && CONFIG.key);
-const VERSION = "0.59";
+const VERSION = "0.60";
 const HOME = [37.49227971796616, 140.98456393696253];   // 地図の初期位置
 
 const QUESTIONS = [
@@ -1816,7 +1816,7 @@ function askAiKey() {
   return k;
 }
 async function toB64(blob) { return await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(",")[1]); fr.onerror = rej; fr.readAsDataURL(blob); }); }
-async function aiTitle(sp) {
+async function aiTitle(sp, retry) {
   const key = aiKey() || askAiKey(); if (!key) throw new Error("nokey");
   const content = [];
   if (sp.photo_path) {
@@ -1827,13 +1827,16 @@ async function aiTitle(sp) {
   try { r = await tfetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" },
-    body: JSON.stringify({ model: AI_MODEL, max_tokens: 200, system: AI_SYSTEM, messages: [{ role: "user", content }] })
+    body: JSON.stringify({ model: AI_MODEL, max_tokens: 1024, system: AI_SYSTEM, messages: [{ role: "user", content }] })
   }, 45000); } catch (e) { throw new Error("通信できませんでした " + (e.name === "AbortError" ? "（時間切れ）" : e.message)); }
   if (r.status === 401) { ls.set("aikey", ""); throw new Error("badkey"); }
   if (!r.ok) { let m = ""; try { const j = await r.json(); m = (j.error && (j.error.message || j.error.type)) || ""; } catch (e) {} throw new Error(r.status + " " + m); }
   const j = await r.json();
-  let t = ((j.content || []).map(c => c.text || "").join("") || "").split("\n").map(x => x.trim()).filter(Boolean)[0] || "";
-  t = t.replace(/^(タイトル[:：]\s*)/, "").replace(/^[「『"'【]+|[」』"'】。．.]+$/g, "").trim();
+  // 答えの文字だけを取り出し、記号や前置きを落として、最初に残った1行をタイトルにする
+  const raw = (j.content || []).filter(c => c.type === "text").map(c => c.text || "").join("\n");
+  const clean = x => x.replace(/[*_#`>]/g, "").replace(/^\s*(タイトル|案)\s*[:：]\s*/, "").replace(/^[\s「『"'【(（]+|[\s」』"'】)）。．.、,]+$/g, "").trim();
+  const t = raw.split("\n").map(clean).filter(x => x && x.length <= 30)[0] || "";
+  if (!t && !retry) return aiTitle(sp, true);   // 空なら1回だけ聞き直す
   return t.slice(0, 30);
 }
 const aiErr = e => toast(e.message === "nokey" ? "APIキーが入っていません" : e.message === "badkey" ? "APIキーが正しくないようです。もう一度入れてください" : "AIでエラー：" + e.message.slice(0, 140), 9000);
