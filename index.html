@@ -477,7 +477,7 @@ const CONFIG = {
   mapKey: "cb1_5kst_1_c96f5b07676ba0a971f9c141"   // CARTO の地図キー（https://carto.com/basemaps/apikey/ で無料取得）。空なら国土地理院の淡色地図
 };
 const SHARE = !!(CONFIG.url && CONFIG.key);
-const VERSION = "0.58";
+const VERSION = "0.59";
 const HOME = [37.49227971796616, 140.98456393696253];   // 地図の初期位置
 
 const QUESTIONS = [
@@ -583,7 +583,7 @@ function show(id) {
   if (id === "all") openAll();
   if (id !== "all") { const d = $("detail"); if (d && window.innerWidth < 900) d.hidden = true; }
 }
-function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 2600); }
+function toast(msg, ms) { const t = $("toast"); t.textContent = msg; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), ms || 2600); }
 function ask(msg, yes, no) {
   return new Promise(res => {
     $("dlgmsg").textContent = msg; $("dlg").classList.add("on");
@@ -1823,19 +1823,20 @@ async function aiTitle(sp) {
     try { const r = await tfetch(thumbURL(sp.photo_path), {}, 15000); if (r.ok) content.push({ type: "image", source: { type: "base64", media_type: "image/jpeg", data: await toB64(await r.blob()) } }); } catch (e) {}
   }
   content.push({ type: "text", text: `参加者の言葉：${(sp.text || "").trim() || "（言葉なし）"}\nこの場所のタイトルを1つだけ答えてください。` });
-  const r = await tfetch("https://api.anthropic.com/v1/messages", {
+  let r;
+  try { r = await tfetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" },
-    body: JSON.stringify({ model: AI_MODEL, max_tokens: 60, temperature: 0.4, system: AI_SYSTEM, messages: [{ role: "user", content }] })
-  }, 45000);
+    body: JSON.stringify({ model: AI_MODEL, max_tokens: 200, system: AI_SYSTEM, messages: [{ role: "user", content }] })
+  }, 45000); } catch (e) { throw new Error("通信できませんでした " + (e.name === "AbortError" ? "（時間切れ）" : e.message)); }
   if (r.status === 401) { ls.set("aikey", ""); throw new Error("badkey"); }
-  if (!r.ok) throw new Error("ai " + r.status);
+  if (!r.ok) { let m = ""; try { const j = await r.json(); m = (j.error && (j.error.message || j.error.type)) || ""; } catch (e) {} throw new Error(r.status + " " + m); }
   const j = await r.json();
   let t = ((j.content || []).map(c => c.text || "").join("") || "").split("\n").map(x => x.trim()).filter(Boolean)[0] || "";
   t = t.replace(/^(タイトル[:：]\s*)/, "").replace(/^[「『"'【]+|[」』"'】。．.]+$/g, "").trim();
   return t.slice(0, 30);
 }
-const aiErr = e => toast(e.message === "nokey" ? "APIキーが入っていません" : e.message === "badkey" ? "APIキーが正しくないようです。もう一度入れてください" : "AIにつながりませんでした（" + e.message + "）");
+const aiErr = e => toast(e.message === "nokey" ? "APIキーが入っていません" : e.message === "badkey" ? "APIキーが正しくないようです。もう一度入れてください" : "AIでエラー：" + e.message.slice(0, 140), 9000);
 // 1つのスポットの案を出す（入力欄に入れるだけ。保存はスタッフが押す）
 $("dtitleai").onclick = async () => {
   const sp = rows.find(r => r.id === openId); if (!sp) return;
@@ -1851,19 +1852,21 @@ $("aititles").onclick = async () => {
   if (!(await ask(`タイトルのない ${todo.length} か所に、AIでタイトルを付けます。あとから直せます。`, "付ける"))) return;
   if (!aiKey() && !askAiKey()) return;
   const btn = $("aititles"); btn.disabled = true;
-  let done = 0, ok = 0, failed = null;
+  let done = 0, ok = 0, failed = null, lastErr = null;
   const work = todo.slice();
   const one = async () => {
     while (work.length && !failed) {
       const sp = work.shift();
-      try { const t = await aiTitle(sp); if (t && await patchSpot(sp.id, { title: t })) { sp.title = t; ok++; } }
-      catch (e) { if (e.message === "badkey" || e.message === "nokey") failed = e; }
+      try { const t = await aiTitle(sp); if (t && await patchSpot(sp.id, { title: t })) { sp.title = t; ok++; } else if (!t) lastErr = lastErr || new Error("空の答えが返ってきました"); }
+      catch (e) { if (e.message === "badkey" || e.message === "nokey") failed = e; else lastErr = lastErr || e; }
       done++; btn.textContent = `タイトルをつける（${done}/${todo.length}）`;
     }
   };
   await Promise.all([one(), one(), one()]);
   btn.disabled = false; btn.textContent = "タイトルをつける";
-  if (failed) aiErr(failed); else toast(`${ok} か所にタイトルを付けました`);
+  if (failed) aiErr(failed);
+  else if (!ok && lastErr) aiErr(lastErr);
+  else toast(`${ok} か所にタイトルを付けました` + (lastErr ? `（${todo.length - ok} か所は失敗：${lastErr.message.slice(0, 80)}）` : ""), lastErr ? 9000 : undefined);
   lastSig = ""; await loadAll(); renderDetail(true);
 };
 // L判のカードを作って印刷する（写真・タイトル（あれば）・最初に記録した猫の名前）
