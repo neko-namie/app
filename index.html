@@ -413,7 +413,7 @@ audio{width:100%;margin-top:6px}
   <div class="top">
     <h2 class="hand">みんなの石</h2>
     <button class="link" id="back2" style="padding-right:0">戻る</button>
-    <span><button class="link" id="aititles" hidden>タイトルをつける</button><button class="link" id="resetall" style="padding-right:0" hidden>リセット</button></span>
+    <span><button class="link" id="dlall" hidden>ダウンロード</button><button class="link" id="aititles" hidden>タイトルをつける</button><button class="link" id="resetall" style="padding-right:0" hidden>リセット</button></span>
   </div>
   <div class="chips" id="catchips"></div>
   <div class="allwrap">
@@ -480,7 +480,7 @@ const CONFIG = {
   mapKey: "cb1_5kst_1_c96f5b07676ba0a971f9c141"   // CARTO の地図キー（https://carto.com/basemaps/apikey/ で無料取得）。空なら国土地理院の淡色地図
 };
 const SHARE = !!(CONFIG.url && CONFIG.key);
-const VERSION = "0.61";
+const VERSION = "0.62";
 const HOME = [37.49227971796616, 140.98456393696253];   // 地図の初期位置
 
 const QUESTIONS = [
@@ -1507,7 +1507,7 @@ function nearestSpot(maxM) {
 $("toall").onclick = () => show("all");
 $("back2").onclick = () => show("walk");
 // スタッフはみんなの記録だけを使う（歩く画面には戻らない）
-if (STAFF) { $("back2").hidden = true; $("resetall").hidden = false; $("aititles").hidden = false; document.body.classList.add("staffmode"); }
+if (STAFF) { $("back2").hidden = true; $("resetall").hidden = false; $("aititles").hidden = false; $("dlall").hidden = false; document.body.classList.add("staffmode"); }
 $("resetall").onclick = async () => {
   if (!(await ask("参加者とスタッフの画面から、これまでの記録をすべて消します（Supabaseのデータは残ります）。リセットしますか？", "リセットする"))) return;
   const t = Date.now();
@@ -1892,6 +1892,59 @@ $("aititles").onclick = async () => {
   else if (!ok && lastErr) aiErr(lastErr);
   else toast(`${ok} か所にタイトルを付けました` + (lastErr ? `（${todo.length - ok} か所は失敗：${lastErr.message.slice(0, 80)}）` : ""), lastErr ? 9000 : undefined);
   lastSig = ""; await loadAll(); renderDetail(true);
+};
+/* ---------- ダウンロード（スタッフ用）：記録の表・写真・元の写真・音声を1つのZIPに ---------- */
+function loadJSZip() {
+  if (window.JSZip) return Promise.resolve();
+  return new Promise((res, rej) => { const sc = document.createElement("script"); sc.src = "https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"; sc.crossOrigin = "anonymous"; sc.onload = res; sc.onerror = rej; document.head.appendChild(sc); });
+}
+const fname = x => String(x || "").replace(/[\\/:*?"<>|\s]+/g, "_").slice(0, 40);
+const ymdhm = ts => { const d = new Date(ts), z = n => String(n).padStart(2, "0"); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}:${z(d.getMinutes())}`; };
+const csvCell = v => { const t = v == null ? "" : String(v); return /[",\n\r]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
+$("dlall").onclick = async () => {
+  const btn = $("dlall"); if (btn.disabled) return;
+  btn.disabled = true; btn.textContent = "準備中…";
+  try {
+    await loadJSZip();
+    let all = [];
+    try { all = await api("GET", "/rest/v1/spots?select=*&order=ts.asc"); } catch (e) { all = rows; }
+    const list = rows.filter(r => r.kind !== "hide" && r.kind !== "reset").slice().sort((a, b) => a.ts - b.ts);
+    const no = new Map(list.map((r, i) => [r.id, String(i + 1).padStart(3, "0")]));
+    const day = ymdhm(Date.now()).slice(0, 10).replace(/-/g, "");
+    const top = `猫になって歩く_${SPACE || "app"}_${day}`;
+    const zip = new JSZip(), root = zip.folder(top);
+    const files = [];
+    const head = ["番号", "種類", "猫", "日時", "緯度", "経度", "タイトル", "お気に入り", "言葉", "重ねた先の番号", "写真", "元の写真", "音声"];
+    const lines = [head.join(",")];
+    for (const r of list) {
+      const n = no.get(r.id), base = `${n}_${fname(r.cat)}${r.title ? "_" + fname(r.title) : ""}`;
+      let ph = "", raw = "", au = [];
+      if (r.photo_path) {
+        ph = `写真/${base}.jpg`; files.push([ph, r.photo_path]);
+        raw = `元の写真/${base}_元.jpg`; files.push([raw, String(r.photo_path).replace(/\.jpg$/i, "-raw.jpg")]);
+      }
+      audioPaths(r).forEach((a, i) => { const f = `音声/${base}_${i + 1}.${a.split(".").pop()}`; au.push(f); files.push([f, a]); });
+      lines.push([n, KIND[r.kind || "walk"] || r.kind, r.cat, ymdhm(r.ts), r.lat, r.lng, r.title, r.picked ? "★" : "", r.text, r.parent_id ? (no.get(r.parent_id) || "") : "", ph, raw, au.join(" ")].map(csvCell).join(","));
+    }
+    root.file("記録.csv", "\ufeff" + lines.join("\r\n"));
+    root.file("記録_すべて.json", JSON.stringify(all, null, 2));
+    let done = 0, miss = 0;
+    const work = files.slice();
+    const one = async () => {
+      while (work.length) {
+        const [name, path] = work.shift();
+        try { const r = await tfetch(pubURL(path), {}, 30000); if (r.ok) root.file(name, await r.blob()); else miss++; } catch (e) { miss++; }
+        done++; btn.textContent = `ダウンロード（${done}/${files.length}）`;
+      }
+    };
+    await Promise.all([one(), one(), one(), one()]);
+    btn.textContent = "ZIPにまとめています…";
+    const blob = await zip.generateAsync({ type: "blob" });
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = top + ".zip";
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    toast(`${list.length} 件の記録をダウンロードしました` + (miss ? `（読み込めなかったファイル ${miss} 件）` : ""), 6000);
+  } catch (e) { toast("ダウンロードできませんでした（" + (e && e.message || e) + "）", 6000); }
+  btn.disabled = false; btn.textContent = "ダウンロード";
 };
 // L判のカードを作って印刷する（写真・タイトル（あれば）・最初に記録した猫の名前）
 $("dprint").onclick = () => {
