@@ -411,7 +411,7 @@ audio{width:100%;margin-top:6px}
   <div class="top">
     <h2 class="hand">みんなの石</h2>
     <button class="link" id="back2" style="padding-right:0">戻る</button>
-    <button class="link" id="resetall" style="padding-right:0" hidden>リセット</button>
+    <span><button class="link" id="aititles" hidden>タイトルをつける</button><button class="link" id="resetall" style="padding-right:0" hidden>リセット</button></span>
   </div>
   <div class="chips" id="catchips"></div>
   <div class="allwrap">
@@ -431,7 +431,7 @@ audio{width:100%;margin-top:6px}
       <button class="btn sunbtn wide" id="drevisit" hidden>ここで記録を重ねる</button>
       <div class="dstaff" id="dstaff" hidden>
         <h3>タイトル</h3>
-        <div class="row"><input type="text" id="dtitle" placeholder="例：お魚屋さん裏のねずみ道" maxlength="60" style="flex:1"><button class="btn ghost" id="dtitlesave" style="flex:none">保存</button></div>
+        <div class="row"><input type="text" id="dtitle" placeholder="例：お魚屋さん裏のねずみ道" maxlength="60" style="flex:1"><button class="btn ghost" id="dtitleai" style="flex:none" title="AIに案を出してもらう">案</button><button class="btn ghost" id="dtitlesave" style="flex:none">保存</button></div>
         <h3>最初のコメント</h3>
         <textarea id="dmaintext" placeholder="（言葉なし）"></textarea>
         <div class="row" style="margin:10px 0 18px;justify-content:flex-end"><button class="btn ghost" id="dmainsave" style="flex:none">保存</button></div>
@@ -477,7 +477,7 @@ const CONFIG = {
   mapKey: "cb1_5kst_1_c96f5b07676ba0a971f9c141"   // CARTO の地図キー（https://carto.com/basemaps/apikey/ で無料取得）。空なら国土地理院の淡色地図
 };
 const SHARE = !!(CONFIG.url && CONFIG.key);
-const VERSION = "0.56";
+const VERSION = "0.58";
 const HOME = [37.49227971796616, 140.98456393696253];   // 地図の初期位置
 
 const QUESTIONS = [
@@ -1504,7 +1504,7 @@ function nearestSpot(maxM) {
 $("toall").onclick = () => show("all");
 $("back2").onclick = () => show("walk");
 // スタッフはみんなの記録だけを使う（歩く画面には戻らない）
-if (STAFF) { $("back2").hidden = true; $("resetall").hidden = false; document.body.classList.add("staffmode"); }
+if (STAFF) { $("back2").hidden = true; $("resetall").hidden = false; $("aititles").hidden = false; document.body.classList.add("staffmode"); }
 $("resetall").onclick = async () => {
   if (!(await ask("参加者とスタッフの画面から、これまでの記録をすべて消します（Supabaseのデータは残ります）。リセットしますか？", "リセットする"))) return;
   const t = Date.now();
@@ -1793,6 +1793,78 @@ $("dmainsave").onclick = async () => {
 $("dtitlesave").onclick = async () => {
   const sp = rows.find(r => r.id === openId); if (!sp) return;
   if (await patchSpot(sp.id, { title: $("dtitle").value.trim() || null })) { toast("タイトルを保存しました"); lastSig = ""; await loadAll(); renderDetail(true); }
+};
+/* ---------- AIでタイトルをつける（スタッフ用） ----------
+   鍵はアプリに書かず、スタッフのパソコンで一度だけ入れてもらう（そのブラウザにだけ保存） */
+const AI_MODEL = "claude-sonnet-5-5";
+const AI_SYSTEM = `あなたは、まち歩きワークショップ「猫になって歩く」（福島県浪江町）の記録に、場所のタイトルを付ける係です。
+参加者は猫になったつもりで町を歩き、気になった場所でしゃがんで写真を撮り、感じたことを声で残しました（音声の文字起こしなので、聞き間違いが混ざることがあります）。
+
+タイトルの決まり：
+- 日本語で6〜14文字くらい。地図のピンや写真の下に添える、短い名前。
+- 参加者の言葉をいちばん大事にする。言葉に出てくる具体的なもの（物・音・匂い・記憶・過ごし方）を1つ選び、それが「どこ」なのかが分かる名前にする。言葉の中の表現をそのまま使ってよい。
+- 写真は、言葉が何を指しているかを確かめるためだけに使う。写真は猫の目に似せて色とぼかしを加工してある。
+- 例：「お魚屋さん裏のねずみ道」「日なたの石段」「金木犀のにおう角」「すべり台の下の秘密基地」
+- 意味の通らない言葉の組み合わせ、抽象的すぎる詩的表現（例：「記憶のゆらぎ」「時の残響」）、ありきたりな言葉だけのもの（例：「素敵な場所」）は避ける。
+- 写っていない・言われていない店名、地名、固有名詞を作らない。
+- 文字起こしが崩れて読めない部分は無視する。言葉が空や意味不明なら、写真に写っている具体的なもの（例：「青いベンチのある軒下」）から付ける。
+- 「」や句読点、説明は付けない。タイトルだけを1行で答える。`;
+const aiKey = () => ls.get("aikey") || "";
+function askAiKey() {
+  const k = (prompt("Anthropic の APIキー（sk-ant-…）を入れてください。このパソコンのブラウザにだけ保存されます。") || "").trim();
+  if (k) ls.set("aikey", k);
+  return k;
+}
+async function toB64(blob) { return await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(",")[1]); fr.onerror = rej; fr.readAsDataURL(blob); }); }
+async function aiTitle(sp) {
+  const key = aiKey() || askAiKey(); if (!key) throw new Error("nokey");
+  const content = [];
+  if (sp.photo_path) {
+    try { const r = await tfetch(thumbURL(sp.photo_path), {}, 15000); if (r.ok) content.push({ type: "image", source: { type: "base64", media_type: "image/jpeg", data: await toB64(await r.blob()) } }); } catch (e) {}
+  }
+  content.push({ type: "text", text: `参加者の言葉：${(sp.text || "").trim() || "（言葉なし）"}\nこの場所のタイトルを1つだけ答えてください。` });
+  const r = await tfetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" },
+    body: JSON.stringify({ model: AI_MODEL, max_tokens: 60, temperature: 0.4, system: AI_SYSTEM, messages: [{ role: "user", content }] })
+  }, 45000);
+  if (r.status === 401) { ls.set("aikey", ""); throw new Error("badkey"); }
+  if (!r.ok) throw new Error("ai " + r.status);
+  const j = await r.json();
+  let t = ((j.content || []).map(c => c.text || "").join("") || "").split("\n").map(x => x.trim()).filter(Boolean)[0] || "";
+  t = t.replace(/^(タイトル[:：]\s*)/, "").replace(/^[「『"'【]+|[」』"'】。．.]+$/g, "").trim();
+  return t.slice(0, 30);
+}
+const aiErr = e => toast(e.message === "nokey" ? "APIキーが入っていません" : e.message === "badkey" ? "APIキーが正しくないようです。もう一度入れてください" : "AIにつながりませんでした（" + e.message + "）");
+// 1つのスポットの案を出す（入力欄に入れるだけ。保存はスタッフが押す）
+$("dtitleai").onclick = async () => {
+  const sp = rows.find(r => r.id === openId); if (!sp) return;
+  const b = $("dtitleai"); b.disabled = true; b.textContent = "…";
+  try { const t = await aiTitle(sp); if (t) { $("dtitle").value = t; $("dtitle").focus(); } }
+  catch (e) { aiErr(e); }
+  b.disabled = false; b.textContent = "案";
+};
+// タイトルが空のスポットに、まとめてタイトルを付けて保存する（付いているものは変えない）
+$("aititles").onclick = async () => {
+  const todo = spotsOf().filter(r => !r.title && r.kind !== "talk");
+  if (!todo.length) { toast("タイトルのないスポットはありません"); return; }
+  if (!(await ask(`タイトルのない ${todo.length} か所に、AIでタイトルを付けます。あとから直せます。`, "付ける"))) return;
+  if (!aiKey() && !askAiKey()) return;
+  const btn = $("aititles"); btn.disabled = true;
+  let done = 0, ok = 0, failed = null;
+  const work = todo.slice();
+  const one = async () => {
+    while (work.length && !failed) {
+      const sp = work.shift();
+      try { const t = await aiTitle(sp); if (t && await patchSpot(sp.id, { title: t })) { sp.title = t; ok++; } }
+      catch (e) { if (e.message === "badkey" || e.message === "nokey") failed = e; }
+      done++; btn.textContent = `タイトルをつける（${done}/${todo.length}）`;
+    }
+  };
+  await Promise.all([one(), one(), one()]);
+  btn.disabled = false; btn.textContent = "タイトルをつける";
+  if (failed) aiErr(failed); else toast(`${ok} か所にタイトルを付けました`);
+  lastSig = ""; await loadAll(); renderDetail(true);
 };
 // L判のカードを作って印刷する（写真・タイトル（あれば）・最初に記録した猫の名前）
 $("dprint").onclick = () => {
