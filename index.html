@@ -177,6 +177,8 @@ audio{width:100%;margin-top:6px}
 .leaflet-container .leaflet-tile-container img.leaflet-tile{mix-blend-mode:plus-lighter}
 .pm.titled .ph{box-shadow:0 0 0 3px var(--sun)}
 .pm.dim{opacity:.35}
+.pm i.fav{position:absolute;top:-7px;left:-7px;width:22px;height:22px;border-radius:50%;background:#fff;color:#d9a21b;font:normal 15px/22px sans-serif;text-align:center;box-shadow:0 1px 3px rgba(0,0,0,.3)}
+.favbtn[aria-pressed=true]{background:#fff4d6;border-color:#d9a21b;color:#8a6200}
 .pm.sel{transform:scale(1.25);transform-origin:50% 100%}
 .pm.sel .ph:not(.back){box-shadow:0 0 0 3px var(--ink)}
 .pm.sel::before{content:"";position:absolute;left:50%;top:61px;width:14px;height:6px;margin-left:-7px;border-radius:50%;background:var(--ink);opacity:.5}
@@ -430,6 +432,7 @@ audio{width:100%;margin-top:6px}
       <div id="dbody"><p class="dempty">地図のピンを押すと、ここに表示されます</p></div>
       <button class="btn sunbtn wide" id="drevisit" hidden>ここで記録を重ねる</button>
       <div class="dstaff" id="dstaff" hidden>
+        <div class="row" style="margin:0 0 14px"><button class="btn ghost favbtn" id="dfav" aria-pressed="false" style="flex:none">☆ お気に入り</button></div>
         <h3>タイトル</h3>
         <div class="row"><input type="text" id="dtitle" placeholder="例：お魚屋さん裏のねずみ道" maxlength="60" style="flex:1"><button class="btn ghost" id="dtitleai" style="flex:none" title="AIに案を出してもらう">案</button><button class="btn ghost" id="dtitlesave" style="flex:none">保存</button></div>
         <h3>最初のコメント</h3>
@@ -477,7 +480,7 @@ const CONFIG = {
   mapKey: "cb1_5kst_1_c96f5b07676ba0a971f9c141"   // CARTO の地図キー（https://carto.com/basemaps/apikey/ で無料取得）。空なら国土地理院の淡色地図
 };
 const SHARE = !!(CONFIG.url && CONFIG.key);
-const VERSION = "0.60";
+const VERSION = "0.61";
 const HOME = [37.49227971796616, 140.98456393696253];   // 地図の初期位置
 
 const QUESTIONS = [
@@ -1537,7 +1540,7 @@ async function openAll() {
       iconCreateFunction: c => {
         const ms = c.getAllChildMarkers().map(m => m.options.row).filter(Boolean);
         const top = Object.assign({}, ms.find(r => r.id === openId) || ms.find(r => r.title) || ms.slice().sort((a, b) => b.ts - a.ts)[0] || {});
-        top._sel = ms.some(r => r.id === openId);
+        top._sel = ms.some(r => r.id === openId); top.picked = ms.some(r => r.picked);
         return L.divIcon({ className: "", iconSize: [52, 62], iconAnchor: [26, 61], html: pinHTML(top, ms.length, true) });
       }
     }).addTo(map) : layer;
@@ -1583,7 +1586,7 @@ async function loadAll() {
   if (seq >= loadApplied) rows = await mergeLocal(serverRows.filter(r => !isHidden(r)));
   $("allinfo").textContent = offline ? "電波がないため、前に読み込んだ記録を表示しています" : "";
   // 再生中の音声や開いている詳細を閉じないよう、変化があったときだけ描き直す
-  const sig = JSON.stringify(rows.map(r => [r.id, r.text, r.photo_path, r.audio_path, r.lat, r.lng, r.cat, r.title, r.parent_id, r.color, r.pattern, r._unsent, r._ver]));
+  const sig = JSON.stringify(rows.map(r => [r.id, r.text, r.photo_path, r.audio_path, r.lat, r.lng, r.cat, r.title, r.parent_id, r.color, r.pattern, r._unsent, r._ver, r.picked]));
   if (sig === lastSig) { reopen(); return; }
   lastSig = sig;
   drawAll();
@@ -1599,10 +1602,16 @@ function reopen() {
 // 猫の名前から、その猫の色と柄を探す（コメントの名前にも使う）
 function styleOf(name) { const r = rows.slice().reverse().find(x => x.cat === name && x.color); return r ? [r.color, r.pattern] : [null, null]; }
 const swOf = name => { const [c, p] = styleOf(name); return c ? swatch(c, p, 14) : ""; };
+// お気に入り（スタッフが★を付けたスポット）だけを出す絞り込み
+const FAV = "\u0001fav";
+const matchSel = r => !selCat || (selCat === FAV ? !!r.picked : r.cat === selCat);
 function drawChips() {
   const cats = [...new Set(spotsOf().map(r => r.cat).filter(Boolean))];
-  if (selCat && !cats.includes(selCat)) selCat = "";
+  const anyFav = spotsOf().some(r => r.picked);
+  if (selCat && selCat !== FAV && !cats.includes(selCat)) selCat = "";
+  if (selCat === FAV && !anyFav) selCat = "";
   $("catchips").innerHTML = [`<button data-cat="" aria-pressed="${!selCat}">すべて</button>`]
+    .concat(anyFav ? [`<button data-cat="${FAV}" aria-pressed="${selCat === FAV}"><span style="color:#d9a21b">★</span> お気に入り</button>`] : [])
     .concat(cats.map(c => `<button data-cat="${esc(c)}" aria-pressed="${c === selCat}">${swOf(c)}${esc(c)}</button>`)).join("");
   $("catchips").querySelectorAll("button").forEach(b => b.onclick = () => { selCat = b.dataset.cat; fitKey = null; drawAll(); });
   $("catlist").innerHTML = [...new Set(rows.map(r => r.cat).filter(Boolean))].map(c => `<option value="${esc(c)}">`).join("");
@@ -1626,10 +1635,10 @@ function drawTrails(target, list) {
 }
 function drawAll() {
   drawChips();
-  const sp = spotsOf(), shown = sp.filter(r => !selCat || r.cat === selCat);
+  const sp = spotsOf(), shown = sp.filter(matchSel);
   if (map && layer) {
     layer.clearLayers(); if (pins !== layer) pins.clearLayers(); meMarker = null;
-    drawTrails(layer, rows.filter(r => !selCat || r.cat === selCat));
+    if (selCat !== FAV) drawTrails(layer, rows.filter(r => !selCat || r.cat === selCat));
     const pts = [];
     shown.filter(r => r.lat != null && r.lng != null).forEach(r => {
       const icon = L.divIcon({ className: "", iconSize: [52, 62], iconAnchor: [26, 61], html: pinHTML(r, stones(r.id), false) });
@@ -1666,7 +1675,7 @@ function markSelected() {
 // 地図のピン（まとめたピンは後ろにもう1枚重ねて、まとめた数を出す）
 function pinHTML(r, n, group) {
   const sel = openId && (group ? r._sel : r.id === openId);
-  return `<div class="pm${r.title ? " titled" : ""}${group ? " grp" : ""}${sel ? " sel" : ""}"${r.color ? ` style="--c:${coatOf(r.color).c}"` : ""}>${group ? '<div class="ph back"></div>' : ""}<div class="ph"><span>${rowImg(r)}</span></div>${n > 1 ? `<b>${n}</b>` : ""}</div>`;
+  return `<div class="pm${r.title ? " titled" : ""}${group ? " grp" : ""}${sel ? " sel" : ""}"${r.color ? ` style="--c:${coatOf(r.color).c}"` : ""}>${group ? '<div class="ph back"></div>' : ""}<div class="ph"><span>${rowImg(r)}</span></div>${r.picked ? '<i class="fav">★</i>' : ""}${n > 1 ? `<b>${n}</b>` : ""}</div>`;
 }
 function updateMe() {
   if (!map || !layer || !lastPos) return;
@@ -1748,6 +1757,7 @@ function renderDetail(force) {
   $("dstaff").hidden = !STAFF;
   if (STAFF) {
     if (document.activeElement !== $("dtitle")) $("dtitle").value = sp.title || "";
+    markFav();
     if (document.activeElement !== $("dmaintext")) $("dmaintext").value = sp.text || "";
   }
   $("drevisit").hidden = STAFF || !SHARE;   // 参加者はいつでも重ねられる
@@ -1790,6 +1800,17 @@ $("dmainsave").onclick = async () => {
   const sp = rows.find(r => r.id === openId); if (!sp) return;
   if (await patchSpot(sp.id, { text: $("dmaintext").value.trim() || null })) { toast("コメントを保存しました"); lastSig = ""; await loadAll(); renderDetail(true); }
 };
+// お気に入りの★を付ける・外す
+$("dfav").onclick = async () => {
+  const sp = rows.find(r => r.id === openId); if (!sp) return;
+  const v = !sp.picked; $("dfav").disabled = true;
+  if (await patchSpot(sp.id, { picked: v })) { sp.picked = v; lastSig = ""; drawAll(); markFav(); loadAll(); }
+  $("dfav").disabled = false;
+};
+function markFav() {
+  const sp = rows.find(r => r.id === openId); const on = !!(sp && sp.picked);
+  $("dfav").setAttribute("aria-pressed", on); $("dfav").textContent = on ? "★ お気に入り" : "☆ お気に入り";
+}
 $("dtitlesave").onclick = async () => {
   const sp = rows.find(r => r.id === openId); if (!sp) return;
   if (await patchSpot(sp.id, { title: $("dtitle").value.trim() || null })) { toast("タイトルを保存しました"); lastSig = ""; await loadAll(); renderDetail(true); }
